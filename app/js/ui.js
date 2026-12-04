@@ -137,6 +137,7 @@
     // a size set by hand becomes the pair's new base (the fit balances from it, it doesn't undo it)
     else if (/^stamps\.items\.\d\.size$/.test(path)) { st.d.stamps.base = v; st.d.stamps.baseY = st.d.stamps.y; }
     else if (path === 'stamps.y') st.d.stamps.baseY = v;
+    if (KNOCK_PATHS.test(path)) reKnock();
     queueRender();
   }
   function setLayer(k, prop, v) {
@@ -147,9 +148,15 @@
   }
   function replaceDesign(nd, { rebuild = true, fit = true } = {}) {
     snapshot(true); st.d = nd; if (rebuild) buildPanel(); queueRender();
-    if (fit) fitNow(); // a fresh layout never starts out spilling over the pennant's edges
+    if (fit) { fitNow(); reKnock(); } // a fresh layout never starts out spilling over the pennant's edges; outlines follow the new stripes
   }
   // Shrink wordmark lines that poke past the felt (after their fonts load), then refresh.
+  // Logos and wordmark images get a thin felt outline only where a color matches a stripe (see PM.auto.autoKnockouts).
+  function reKnock() {
+    const d = st.d;
+    PM.auto.autoKnockouts(d).then((ch) => { if (ch && st.d === d) { syncInputs(); queueRender(); } }).catch(() => {});
+  }
+  const KNOCK_PATHS = /^(mark\.src|mark\.show|maker\.src|maker\.show|stamps\.items\.\d\.(src|show)|(line1|line2|extra)\.(img|useImg)|(stripes|hoops|hockey|edge|split|bands|grid|bnr)\.\w+|field\.color)$/;
   function fitNow(keys) {
     const d = st.d;
     const ks = (keys || ['mark', 'line1', 'line2', 'extra', 'years', 'stamps']).filter((k) => !PM.isLocked(d, k));
@@ -479,7 +486,7 @@
     if (path.endsWith('.img')) { set(root + '.useImg', !!data); set(root + '.show', true); if (data) set(root + '.imgAR', await aspectOf(data)); }
     else if (root === 'stamps' && data) { set(path.replace('.src', '.show'), true); fitNow(['stamps']); }
     else if (data && (root === 'mark' || root === 'maker')) set(root + '.show', true);
-    syncInputs(); queueRender();
+    syncInputs(); queueRender(); reKnock();
   }
   // Turn whatever was dropped (our thumbnails, files, links or images from other sites) into image data.
   const unproxy = (u) => { try { const x = new URL(u, location.href); return x.pathname === '/proxy' && x.searchParams.get('url') ? x.searchParams.get('url') : u; } catch { return u; } };

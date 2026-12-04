@@ -57,9 +57,56 @@ window.PM = window.PM || {};
     PM.colors.applyPalette(d, pal, opts.style || d.wordStyle);
     const wmKey = PM.isBanner(d) ? 'extra' : 'line2';
     if (opts.wordmark !== false && !PM.isLocked(d, wmKey)) await A.useWordmark(d, team, wmKey);
+    await A.autoKnockouts(d); // thin felt outline only where a logo would disappear into a stripe
     A.layoutText(d);
     await A.fit(d);
     return d;
+  };
+
+  // ---------- Automatic knockouts ----------
+  // The stripe / pattern colors of the current background (what a logo can disappear into).
+  const PATTERN = {
+    classic: (d) => d.stripes.show && [d.stripes.colorA, d.stripes.colorB], hoops: (d) => d.hoops.show && [d.hoops.wedge, d.hoops.stripe],
+    hockey: (d) => d.hockey.show && [d.hockey.color], edge: (d) => d.edge.show && [d.edge.colorA, d.edge.colorB],
+    split: (d) => d.split.show && [d.split.top, d.split.bottom, d.split.divider], bands: (d) => d.bands.show && [d.bands.colorA, d.bands.colorB],
+    gridiron: (d) => d.grid.show && [d.grid.field, d.grid.endzone, d.grid.lines],
+  };
+  A.patternColors = (d) => {
+    const t = PM.TEMPLATES[d.template] || {};
+    const list = t.poster ? [] : t.banner ? (d.bnr && d.bnr.show ? [d.bnr.colorA, d.bnr.colorB] : []) : ((PATTERN[d.template] || (() => []))(d) || []);
+    return list.map((c) => PM.colors.norm(c)).filter(Boolean);
+  };
+  const inkCache = new Map();
+  const inks = (src) => {
+    if (!src) return Promise.resolve([]);
+    if (!inkCache.has(src)) inkCache.set(src, PM.colors.extract(src, 6, 0.02).catch(() => []));
+    return inkCache.get(src);
+  };
+  A.AUTO_KO_W = 4; // one thickness for every automatic outline, so similar-size logos match
+  // Give each logo / wordmark image a thin felt outline when one of its main colors is close to a stripe color, and
+  // take it off when nothing clashes. Locked parts are left alone. Returns true if anything changed.
+  A.autoKnockouts = async (d) => {
+    const C = PM.colors, pat = A.patternColors(d);
+    const clash = async (srcs) => {
+      if (!pat.length) return false;
+      for (const s of srcs) if ((await inks(s)).some((c) => pat.some((p) => C.dist(c, p) < 48))) return true;
+      return false;
+    };
+    const parts = [
+      ['mark', () => d.mark.show && d.mark.src ? [d.mark.src] : [], () => d.mark.knockout],
+      ['stamps', () => d.stamps.items.filter((it) => it.show && it.src).map((it) => it.src), () => d.stamps.ko],
+      ['maker', () => d.maker.show && d.maker.src ? [d.maker.src] : [], () => d.maker.ko],
+      ...['line1', 'line2', 'extra'].map((k) => [k, () => (PM.lineUsesImg(d[k]) ? [d[k].img] : []), () => d[k].ko]),
+    ];
+    let ch = false;
+    for (const [key, srcs, ko] of parts) {
+      const list = srcs(), k = ko();
+      if (!list.length || !k || PM.isLocked(d, key)) continue;
+      const on = await clash(list);
+      const want = { on, shape: 'outline', w: A.AUTO_KO_W, color: d.field.color };
+      if (k.on !== on || (on && (k.w !== want.w || k.color !== want.color || k.shape !== 'outline'))) { Object.assign(k, on ? want : { on: false }); ch = true; }
+    }
+    return ch;
   };
 
   // ---------- Text-only logo ----------
