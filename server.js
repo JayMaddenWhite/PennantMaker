@@ -101,13 +101,16 @@ function start(port = 5178, host = '127.0.0.1') {
     if (p === '/') p = '/index.html';
     const file = path.normalize(path.join(ROOT, p));
     if (!file.startsWith(ROOT + path.sep) || path.basename(file).startsWith('_')) { res.writeHead(404); return res.end('not found'); }
-    fs.readFile(file, (err, data) => {
+    // big data files (the school list) ship with a pre-compressed .gz copy; send it to browsers that take gzip
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(file + '.gz');
+    fs.readFile(gz ? file + '.gz' : file, (err, data) => {
       if (err) { res.writeHead(404); return res.end('not found'); }
       const ext = path.extname(file);
       res.writeHead(200, {
         'Content-Type': TYPES[ext] || 'application/octet-stream',
         'Cache-Control': ['.html', '.js', '.css', '.webmanifest'].includes(ext) ? 'no-cache' : 'public, max-age=3600', // code always fresh after a deploy
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
+        ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
       });
       res.end(data);
     });

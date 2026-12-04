@@ -11,9 +11,14 @@ window.PM = window.PM || {};
     d.name = team.name || d.name;
     // posters and cards fill their own lettering (A.posterText); pennants and banners start from city / nickname
     if (!PM.isPoster(d)) { d.line1.text = team.location ?? d.line1.text; d.line2.text = team.nickname ?? d.line2.text; }
+    // a high school with no team name on record: its own name is the big line, the town above it
+    if (team.highSchool && !team.nickname && !PM.isPoster(d)) {
+      d.line2.text = team.location; d.line1.text = team.city && team.city.toLowerCase() !== String(team.location).toLowerCase() ? team.city : '';
+    }
     if (opts.order) d.stripes.order = opts.order;
 
-    let logoData = d.mark.src;
+    // schools never inherit the previous team's logo: no logo on record means the text-only monogram below
+    let logoData = team.highSchool ? null : d.mark.src;
     if (team.logo && !opts.keepLogo) {
       try { logoData = await PM.sources.imageData(team.logo); } catch (e) { console.warn('logo', e); }
     }
@@ -44,6 +49,8 @@ window.PM = window.PM || {};
       await A.fit(d);
       return d;
     }
+    // text-only design: a school without an approved logo gets a felt monogram in its colors
+    if (team.highSchool && !d.mark.src) { d.mark.src = await A.monogram(team, pal); d.mark.show = true; }
     // team names always start out in capitals (a tall first capital throws off the pennant's taper)
     for (const k of ['line1', 'line2', 'extra']) if (!PM.isLocked(d, k)) d[k].caps = true;
     if (PM.isBanner(d)) A.bannerText(d, team, opts.banner || {});
@@ -53,6 +60,34 @@ window.PM = window.PM || {};
     A.layoutText(d);
     await A.fit(d);
     return d;
+  };
+
+  // ---------- Text-only logo ----------
+  // Initials for a monogram: "Amite County" -> "AC", "Pillow" -> "P", "Saint Joseph" -> "SJ" (at most 3 letters).
+  A.initials = (name) => {
+    const w = String(name || '').replace(/[^A-Za-z0-9 \-']/g, ' ').split(/[\s-]+/).filter((x) => x && !/^(of|the|and|at|for)$/i.test(x));
+    return (w.length > 3 ? w.filter((x) => !/^(county|city|high|school)$/i.test(x)) : w).slice(0, 3).map((x) => x[0].toUpperCase()).join('') || '?';
+  };
+  // A felt-style monogram drawn on a canvas (so it can use the app's web fonts), returned as a PNG data URL.
+  A.monogram = async (team, pal = {}) => {
+    const C = PM.colors, size = 600, cv = document.createElement('canvas'); cv.width = cv.height = size;
+    const x = cv.getContext('2d'), P = C.norm(pal.primary || team.primary) || '#1d2c5e';
+    const light = [pal.secondary, team.secondary, '#ffffff', '#f2b51c'].map((c) => C.norm(c)).find((c) => c && C.contrast(c, P) >= 2) || '#ffffff';
+    const txt = A.initials(team.location || team.name);
+    await document.fonts.load('400 200px "Graduate"').catch(() => {});
+    const r = size / 2 - 10;
+    x.beginPath(); x.arc(size / 2, size / 2, r, 0, Math.PI * 2); x.fillStyle = light; x.fill();           // outer ring
+    x.beginPath(); x.arc(size / 2, size / 2, r - 26, 0, Math.PI * 2); x.fillStyle = P; x.fill();         // field
+    x.beginPath(); x.arc(size / 2, size / 2, r - 44, 0, Math.PI * 2); x.lineWidth = 6; x.setLineDash([18, 12]); x.strokeStyle = light; x.stroke(); // stitching
+    x.setLineDash([]);
+    let fs = txt.length === 1 ? 330 : txt.length === 2 ? 250 : 180;
+    x.font = `400 ${fs}px "Graduate", "Oswald", sans-serif`;
+    while (x.measureText(txt).width > size * 0.62 && fs > 80) { fs -= 10; x.font = `400 ${fs}px "Graduate", "Oswald", sans-serif`; }
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineJoin = 'round'; x.lineWidth = fs * 0.07; x.strokeStyle = C.contrast('#141414', P) > 1.6 ? '#141414' : '#ffffff';
+    x.strokeText(txt, size / 2, size / 2 + fs * 0.05);
+    x.fillStyle = light; x.fillText(txt, size / 2, size / 2 + fs * 0.05);
+    return cv.toDataURL('image/png');
   };
 
   // Image facts: aspect ratio + average color of the inked pixels.

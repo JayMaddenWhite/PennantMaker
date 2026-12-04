@@ -118,3 +118,14 @@ Two more poster styles:
 
 - **Schedule Poster:** team color, the logo and team name up top, a season line, and every game on a paper panel (date, VS or @, opponent with their logo, time), with home games shaded. One column for short seasons, up to three for 80+ games. Picking a pro or major college team loads its season from ESPN's public schedule feed with opponent logos. Any other team: **Import calendar file (.ics)** (the export most schedule sites offer) or paste the schedule, one game per line: `Fri Sep 5 | vs | Central | 7:00 PM`, `Sep 12 @ North 7pm`, or rows copied from a schedule table. A score after the opponent (`W 21-14`) shows in the right-hand column.
 - **Game Day Poster:** a big photo, GAME DAY, your logo VS (or @) theirs on matching discs, the date and time, and the place. Pick any game from a loaded schedule to fill it in, or type the opponent and use Find for their logo.
+
+## High school directory
+
+Automatic's team search includes every US high school (a **High schools** checkbox, on by default): 27,133 schools, searchable by name, town or mascot, typo-tolerant ("Starkvile"), and narrowed by a state at the end ("jackson ms"). Picking one builds the pennant from the school's colors, team name and logo; a school with no logo on file gets a felt monogram in its colors, and a school with no team name uses its own name.
+
+Data (`app/data/schools.json`, served gzipped; rebuilt with `python -I tools/schools/build_schools.py`):
+
+- **NCES**: open regular public schools teaching 12th grade (2024-25) and private schools through 12th grade (Private School Survey 2021-22). Schools inside detention and treatment facilities are left out.
+- **Wikidata + Wikipedia**: NCES IDs link about 11,800 schools to their articles; team names and colors come from the article infobox. Mississippi private schools are also found by name and town.
+- **State associations**, Mississippi first: the MHSAA directory (mascot, colors, classification and each school's uploaded logo) in `tools/schools/data/`. MAIS is next.
+- **Logos** come only from free Wikimedia Commons files and the schools' own association uploads; schools' non-free Wikipedia logos are not used. A school's own upload (with the Enterprise version) will be the only "verified" source. MaxPreps is not used.
