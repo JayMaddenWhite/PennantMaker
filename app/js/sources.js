@@ -272,6 +272,33 @@ window.PM = window.PM || {};
     } catch (e) { if (/busy/.test(e.message)) throw e; }
     return S.json(url);
   };
+  // ---------- Non-sports: companies, nonprofits, media, restaurants, malls ----------
+  // From Wikidata: the organization's free Commons logo (P154) and official website (P856). People are left out.
+  // Personal use only: a pennant with someone else's brand can't be sold.
+  const WD = 'https://www.wikidata.org/w/api.php?format=json&';
+  S.brandSearch = async (q, limit = 10) => {
+    const s = await wj(WD + 'action=wbsearchentities&type=item&language=en&uselang=en&limit=20&search=' + encodeURIComponent(q));
+    const ids = (s.search || []).map((x) => x.id);
+    if (!ids.length) return [];
+    const e = await wj(WD + 'action=wbgetentities&props=claims|labels|descriptions&languages=en&ids=' + ids.join('|'));
+    const val = (ent, p) => ((ent.claims || {})[p] || []).map((c) => c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value).filter(Boolean);
+    const out = [];
+    for (const id of ids) {
+      const ent = (e.entities || {})[id]; if (!ent) continue;
+      const kinds = val(ent, 'P31').map((v) => v.id);
+      if (kinds.includes('Q5')) continue;                                  // a person
+      const logo = val(ent, 'P154')[0], site = val(ent, 'P856')[0];
+      if (!logo && !site) continue;                                       // nothing to build a pennant from
+      const name = (ent.labels && ent.labels.en && ent.labels.en.value) || id;
+      out.push({ source: 'Wikidata', nonSports: true, personalUse: true, wikidataId: id, name, location: '', nickname: name,
+        leagueLabel: ((ent.descriptions && ent.descriptions.en && ent.descriptions.en.value) || 'Organization').slice(0, 70),
+        logo: logo ? 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(String(logo).replace(/ /g, '_')) + '?width=400' : null,
+        website: site || null });
+    }
+    // organizations with a logo first
+    out.sort((a, b) => (b.logo ? 1 : 0) - (a.logo ? 1 : 0));
+    return out.slice(0, limit);
+  };
   const wikiFileUrls = async (files, width = 600) => {
     const out = {};
     for (let i = 0; i < files.length; i += 40) {

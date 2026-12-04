@@ -1009,22 +1009,62 @@
         h('div', { class: 'meta' }, h('b', {}, s.n), h('small', {}, [`${s.c}, ${s.s}`, s.m, s.cl].filter(Boolean).join(' · '))),
         h('div', { class: 'dots' }, (s.co || []).map((c) => h('i', { style: `background:${c}` }))));
     };
+    // Sports / Non-sports: which kinds of results to look for (either or both). Non-sports is personal use only,
+    // and an Enterprise install can lock it off (PM.enterprise.lockNonSports).
+    if (st.sports === undefined) st.sports = true;
+    if (st.nonSports === undefined) st.nonSports = false;
+    const lockNon = !!(PM.enterprise && PM.enterprise.lockNonSports);
+    if (lockNon) st.nonSports = false;
+    const kind = (key, label, title) => {
+      const c = h('input', { type: 'checkbox', checked: !!st[key] });
+      c.addEventListener('change', () => { st[key] = c.checked; chips.hidden = !st.sports; });
+      return h('label', { class: 'chk', title }, c, label);
+    };
+    const kinds = h('div', { class: 'kinds' }, kind('sports', 'Sports', 'Pro, college, high school, minor-league and defunct teams'),
+      lockNon ? null : kind('nonSports', 'Non-sports', 'Companies, nonprofits, media, restaurants, malls. Personal use only: pennants with these brands can’t be sold.'));
+    chips.hidden = !st.sports;
+    const brandRow = (t) => h('button', { class: 'result', onclick: () => onPick(t) },
+      t.logo ? h('img', { src: PM.sources.proxied(t.logo), alt: '' }) : h('div', { class: 'mono', style: 'background:#5b6b7b;color:#fff' }, PM.auto.initials(t.name)),
+      h('div', { class: 'meta' }, h('b', {}, t.name), h('small', {}, `${t.leagueLabel} · personal use only`)));
     const showResults = () => {
       results.innerHTML = '';
-      const hsList = st.hsResults || [];
-      if (hsList.length) {
-        results.append(h('div', { class: 'res-head' }, `High schools (${hsList.length}${hsList.length >= 25 ? '+' : ''})`));
-        hsList.forEach((s) => results.append(schoolRow(s)));
-        if (st.results.length) results.append(h('div', { class: 'res-head' }, 'Pro, college & other teams'));
+      const brands = st.brandResults || [];
+      if (brands.length) {
+        results.append(h('div', { class: 'res-head' }, `Non-sports (${brands.length}) · personal use only`));
+        brands.forEach((t) => results.append(brandRow(t)));
       }
-      if (!st.results.length) return;
-      st.results.forEach((t) => results.append(h('button', { class: 'result', onclick: () => onPick(t) },
+      // a pro / college team whose name matches what was typed ("Seahawks") goes first; high schools that merely
+      // share the mascot follow, trimmed to a few
+      const typed = (input.value || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+      const proFirst = typed && st.results.some((t) => (t.name || '').toLowerCase().replace(/[^a-z0-9 ]/g, '').includes(typed));
+      const hsAll = st.hsResults || [], hsList = proFirst ? hsAll.slice(0, 8) : hsAll;
+      const schoolsBlock = () => {
+        if (!hsList.length) return;
+        results.append(h('div', { class: 'res-head' }, `High schools (${hsAll.length}${hsAll.length >= 25 ? '+' : ''})`));
+        hsList.forEach((s) => results.append(schoolRow(s)));
+      };
+      if (!proFirst) schoolsBlock();
+      if (st.results.length) {
+        if (hsList.length || brands.length) results.append(h('div', { class: 'res-head' }, 'Pro, college & other teams'));
+        st.results.forEach((t) => results.append(proRow(t)));
+      }
+      if (proFirst) schoolsBlock();
+    };
+    const proRow = (t) => (h('button', { class: 'result', onclick: () => onPick(t) },
         t.logo ? h('img', { src: PM.sources.proxied(t.logo), alt: '' }) : h('div', { style: 'width:36px;height:36px;border-radius:6px;background:var(--chip);display:grid;place-items:center;font-size:10px;color:var(--muted)' }, 'logo'),
         h('div', { class: 'meta' }, h('b', {}, t.name), h('small', {}, `${t.leagueLabel || ''}${t.years ? ' · ' + t.years : ''} · ${t.source}`)),
-        h('div', { class: 'dots' }, [t.primary, t.secondary, t.tertiary].filter(Boolean).map((c) => h('i', { style: `background:${PM.colors.norm(c)}` }))))));
-    };
+        h('div', { class: 'dots' }, [t.primary, t.secondary, t.tertiary].filter(Boolean).map((c) => h('i', { style: `background:${PM.colors.norm(c)}` })))));
     const go = async () => {
       const q = input.value.trim(); if (!q) return;
+      if (!st.sports && !st.nonSports) { results.innerHTML = '<small>Tick Sports, Non-sports or both.</small>'; return; }
+      st.brandResults = []; st.hsResults = []; st.results = [];
+      const brands = st.nonSports ? PM.sources.brandSearch(q).catch((e) => { console.warn('brands', e); return []; }) : Promise.resolve([]);
+      if (!st.sports) {
+        results.innerHTML = '<small>Searching companies, media and organizations…</small>';
+        st.brandResults = await brands;
+        if (!st.brandResults.length) { results.innerHTML = '<small>No organizations found. Try the full name (e.g. "Mississippi Public Broadcasting").</small>'; return; }
+        return showResults();
+      }
       results.innerHTML = `<small>Searching ${st.hs ? 'high schools, ' : ''}ESPN, TheSportsDB and Wikipedia…</small>`;
       const schools = st.hs ? PM.schools.search(q).catch((e) => { console.warn('schools', e); return []; }) : Promise.resolve([]);
       // the school list answers instantly: show it while the online lookups run
@@ -1032,7 +1072,8 @@
       try { st.results = await PM.sources.search(q, st.leagues, { vintage: st.era.on }); }
       catch (e) { st.results = []; if (!(await schools).length) { results.innerHTML = '<small>Lookup failed: ' + PM.esc(e.message) + '</small>'; return; } }
       st.hsResults = await schools;
-      if (!st.results.length && !st.hsResults.length) { results.innerHTML = '<small>No matches. Try fewer words, add the state (e.g. "Jackson MS"), tick more leagues, or use your own colors below.</small>'; return; }
+      st.brandResults = await brands;
+      if (!st.results.length && !st.hsResults.length && !st.brandResults.length) { results.innerHTML = '<small>No matches. Try fewer words, add the state (e.g. "Jackson MS"), tick more leagues, or use your own colors below.</small>'; return; }
       showResults();
     };
     input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
@@ -1042,12 +1083,13 @@
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); PM.sources.openExternal(PM.sources.funWhileItLastedUrl(input.value)); } }, 'Fun While It Lasted ↗'), ' or ',
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); PM.sources.openExternal(PM.sources.sportsLogosUrl(input.value)); } }, 'SportsLogos.net ↗'),
       ', then drag the logo onto Primary mark (or copy its image address into Link).');
-    return h('div', {}, h('div', { class: 'search' }, input, h('button', { class: 'primary', onclick: go }, 'Search')), chips, hs, minors, results);
+    return h('div', {}, h('div', { class: 'search' }, input, h('button', { class: 'primary', onclick: go }, 'Search')), kinds, chips, hs, minors, results);
   }
 
   st.autoTpl = st.autoTpl || 'classic'; // Vintage Baseball unless you pick another background (or Match the sport)
   async function pickTeam(t, base) {
-    if (st.era.on && !t.highSchool) {
+    if (t.nonSports) toast(`${t.name}: personal use only. Pennants with someone else's brand can't be sold.`, 4500);
+    if (st.era.on && !t.highSchool && !t.nonSports) {
       toast(`Finding the ${st.era.year} logo for ${t.name}…`, 6000);
       t = await PM.auto.withEra(t, st.era.year, st.era.useName);
       if (t.eraMissing) toast('No logo history found, using the current logo', 3000);
@@ -1066,15 +1108,15 @@
     if (!base) { base = PM.auto.baseFor(t, st.autoTpl); if (st.d.template === base.template) base.stripes.order = st.d.stripes.order; }
     toast('Building ' + t.name + '…', 6000);
     // schools: no league stamps or team wordmarks to look up (those searches are for pro and college teams)
-    const d = await PM.auto.fromTeam(t, base, Object.assign({ wordmark: st.useWordmark !== false, banner: bannerOpts(), poster: posterOpts() }, t.highSchool ? { wordmark: false, stamps: false } : {}));
-    if (t.highSchool) d.stamps.items.forEach((it) => { it.show = false; });
+    const d = await PM.auto.fromTeam(t, base, Object.assign({ wordmark: st.useWordmark !== false, banner: bannerOpts(), poster: posterOpts() }, t.highSchool || t.nonSports ? { wordmark: false, stamps: false } : {}));
+    if (t.highSchool || t.nonSports) d.stamps.items.forEach((it) => { it.show = false; });
     st.lastTeam = t;
     if (d.template === 'posterSchedule' && t.espnId) {
       try { const n = await loadSchedule(t, d); toast(`${n} games loaded from ESPN`, 3000); } catch (e) { toast(e.message, 5000); }
     }
     replaceDesign(d);
     toast(t.name + (t.eraLabel ? ` (${t.eraLabel} logo)` : '') + ' ready' + ((PM.isBanner(d) ? d.extra : d.line2).autoImg ? ` with the team's wordmark (${(PM.isBanner(d) ? d.extra : d.line2).imgFrom})` : '') +
-      (d.mark.src ? '' : ' — no logo found, add one under Primary mark'), 4200);
+      (d.mark.src ? '' : ' — no logo found, add one under Primary mark') + (t.nonSports ? ' · personal use only, not for sale' : ''), 4200);
   }
 
   // Team logo on a poster: its usual spot, a see-through or solid logo in a corner of the photo, or none.

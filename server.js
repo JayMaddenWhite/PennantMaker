@@ -24,7 +24,7 @@ const TYPES = {
 // Lookup services the app reads data from (any content type allowed).
 const DATA_HOSTS = new Set([
   'site.api.espn.com', 'sports.core.api.espn.com', 'www.thesportsdb.com',
-  'commons.wikimedia.org', 'en.wikipedia.org', 'logos.fandom.com',
+  'commons.wikimedia.org', 'en.wikipedia.org', 'www.wikidata.org', 'logos.fandom.com',
 ]);
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
@@ -71,7 +71,7 @@ async function proxy(req, res, target) {
     let r;
     for (let hop = 0; ; hop++) {
       await assertPublic(u);
-      r = await fetch(u, { headers: { 'User-Agent': /(^|\.)(wikipedia|wikimedia)\.org$/.test(u.hostname) ? 'PennantMaker/1.0 (+https://pennantmaker.com)' : 'PennantMaker/1.0' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+      r = await fetch(u, { headers: { 'User-Agent': /(^|\.)(wikipedia|wikimedia|wikidata)\.org$/.test(u.hostname) ? 'PennantMaker/1.0 (+https://pennantmaker.com)' : 'PennantMaker/1.0' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
       if (r.status >= 300 && r.status < 400 && r.headers.get('location')) {
         if (hop >= MAX_REDIRECTS) return fail(508, 'too many redirects');
         u = new URL(r.headers.get('location'), u); continue;
