@@ -1458,6 +1458,12 @@ window.PM = window.PM || {};
     if (has('applique')) {
       const ph = !!opts.placeholders;
       // League / conference stamps
+      // Free Transform stretch (sx / sy, 1 = none): logos and wordmark images scale around their centre
+      const stretch = (o, svg, cx, cy) => {
+        const sx = o.sx || 1, sy = o.sy || 1;
+        return svg && (sx !== 1 || sy !== 1) ? `<g transform="translate(${cx} ${cy}) scale(${sx} ${sy}) translate(${-cx} ${-cy})">${svg}</g>` : svg;
+      };
+      const linePart = (k) => { const l = d[k], o = textPart(l, k); if (!PM.lineUsesImg(l)) return o; const b = PM.lineImgBox(l); return stretch(l, o, b.cx, b.cy); };
       const part = {
         stamps: () => {
           const S = d.stamps; let sx = S.x, o = `<g data-part="stamps">`;
@@ -1471,14 +1477,14 @@ window.PM = window.PM || {};
         },
         mark: () => {
           if (!d.mark.show) return '';
-          const m = imagePart('mark', d.mark.src, d.mark.x, d.mark.y, d.mark.size, d.mark.knockout, d.mark.ring, ph, 'PRIMARY MARK');
+          const m = stretch(d.mark, imagePart('mark', d.mark.src, d.mark.x, d.mark.y, d.mark.size, d.mark.knockout, d.mark.ring, ph, 'PRIMARY MARK'), d.mark.x, d.mark.y);
           return d.mark.opacity != null && d.mark.opacity < 1 ? `<g opacity="${d.mark.opacity}">${m}</g>` : m;
         },
-        extra: () => textPart(d.extra, 'extra'),
-        line2: () => textPart(d.line2, 'line2'),
-        line1: () => textPart(d.line1, 'line1'),
+        extra: () => linePart('extra'),
+        line2: () => linePart('line2'),
+        line1: () => linePart('line1'),
         years: () => (t.banner ? yearsPart(d) : ''),
-        maker: () => (d.maker.show ? imagePart('maker', d.maker.src, d.maker.x, d.maker.y, d.maker.size, d.maker.ko, null, ph, 'MAKER') : ''),
+        maker: () => (d.maker.show ? stretch(d.maker, imagePart('maker', d.maker.src, d.maker.x, d.maker.y, d.maker.size, d.maker.ko, null, ph, 'MAKER'), d.maker.x, d.maker.y) : ''),
       };
       for (const k of PM.stackOf(d)) s += part[k]();
     }

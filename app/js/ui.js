@@ -242,6 +242,58 @@
     const NS = 'http://www.w3.org/2000/svg', rect = document.createElementNS(NS, 'rect');
     Object.entries({ x: a.x - 6, y: a.y - 6, width: b.x - a.x + 12, height: b.y - a.y + 12, fill: 'none', stroke: '#f2c230', 'stroke-width': 3, 'stroke-dasharray': '10 6', rx: 6, class: 'sel-box' }).forEach(([k, v]) => rect.setAttribute(k, v));
     svg.append(rect);
+    st.selBox = { x0: a.x - 6, y0: a.y - 6, x1: b.x + 6, y1: b.y + 6 };
+    const kind = xfKind(st.sel);
+    $('#xfBtn') && $('#xfBtn').classList.toggle('on', !!(st.xf && kind));
+    if (!st.xf || !kind) return;
+    // Free Transform handles: corners scale evenly, sides (logos and wordmark images) stretch one way
+    const upx = (b.x - a.x) / r.width, hs = (COARSE() ? 30 : 15) * upx, B = st.selBox, mx = (B.x0 + B.x1) / 2, my = (B.y0 + B.y1) / 2;
+    const spots = { nw: [B.x0, B.y0], ne: [B.x1, B.y0], se: [B.x1, B.y1], sw: [B.x0, B.y1] };
+    if (kind === 'img') Object.assign(spots, { n: [mx, B.y0], e: [B.x1, my], s: [mx, B.y1], w: [B.x0, my] });
+    for (const [hd, [x, y]] of Object.entries(spots)) {
+      const q = document.createElementNS(NS, 'rect');
+      Object.entries({ x: x - hs / 2, y: y - hs / 2, width: hs, height: hs, fill: '#fff', stroke: '#1d1d1f', 'stroke-width': 2 * upx, rx: hs * 0.15, class: 'sel-box xf-h', 'data-handle': hd }).forEach(([k, v]) => q.setAttribute(k, v));
+      q.style.cursor = (hd.length === 2 ? (hd === 'nw' || hd === 'se' ? 'nwse' : 'nesw') : (hd === 'n' || hd === 's' ? 'ns' : 'ew')) + '-resize';
+      svg.append(q);
+    }
+  }
+
+  // ---------- Free Transform + pinch to resize ----------
+  const COARSE = () => matchMedia('(pointer: coarse)').matches;
+  const XF = { mark: 'img', maker: 'img', line1: 'line', line2: 'line', extra: 'line', years: 'line' };
+  function xfKind(part) {
+    const k = XF[part]; if (!k || !st.d[part] || st.mode === 'auto' || PM.isLocked(st.d, part)) return null;
+    return k === 'line' && part !== 'years' && PM.lineUsesImg(st.d[part]) ? 'img' : k;
+  }
+  const xfGrab = (o) => ({ size: o.size, maxWidth: o.maxWidth, imgScale: o.imgScale || 1, sx: o.sx || 1, sy: o.sy || 1 });
+  // even scale: logos change size, wordmark images change imgScale, text changes size and its width limit
+  function xfScale(part, base, f) {
+    const o = st.d[part]; f = Math.max(0.15, Math.min(6, f));
+    if (part === 'mark' || part === 'maker') o.size = Math.max(20, Math.round(base.size * f));
+    else if (PM.lineUsesImg(o)) o.imgScale = +Math.max(0.1, base.imgScale * f).toFixed(3);
+    else { o.size = Math.max(8, Math.round(base.size * f)); if (base.maxWidth) o.maxWidth = Math.max(40, Math.round(base.maxWidth * f)); }
+  }
+  const clampS = (v) => +Math.max(0.3, Math.min(3, v)).toFixed(3);
+  function setXf(on) {
+    if (on && !xfKind(st.sel)) { toast('Select a logo, wordmark or text on the preview first', 2400); on = false; }
+    st.xf = !!on; render();
+  }
+  let xform = null, pinch = null;
+  const touches = new Map();
+  const tdist = () => { const [p, q] = [...touches.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
+  function startResize(e, svg, hd) {
+    e.preventDefault(); e.stopPropagation();
+    const B = st.selBox, c = { x: (B.x0 + B.x1) / 2, y: (B.y0 + B.y1) / 2 }, p0 = svgPt(svg, e);
+    xform = { part: st.sel, hd, c, p0, base: xfGrab(st.d[st.sel]), moved: false };
+  }
+  function moveResize(e, svg) {
+    const p = svgPt(svg, e), { c, p0, hd, base, part } = xform;
+    if (!xform.moved) { snapshot(true); xform.moved = true; }
+    const o = st.d[part];
+    if (hd.length === 2) xfScale(part, base, Math.hypot(p.x - c.x, p.y - c.y) / Math.max(1, Math.hypot(p0.x - c.x, p0.y - c.y)));
+    else if (hd === 'e' || hd === 'w') o.sx = clampS(base.sx * Math.abs(p.x - c.x) / Math.max(1, Math.abs(p0.x - c.x)));
+    else o.sy = clampS(base.sy * Math.abs(p.y - c.y) / Math.max(1, Math.abs(p0.y - c.y)));
+    queueRender();
   }
 
   // ---------- click & drag on the preview ----------
@@ -250,6 +302,17 @@
   let drag = null;
   function onStageDown(e) {
     const svg = $('#stage svg'); if (!svg || st.mode === 'bulk') return;
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && xfKind(st.sel)) {   // second finger: pinch the selected part instead of dragging it
+        drag = null; e.preventDefault();
+        pinch = { part: st.sel, d0: Math.max(1, tdist()), base: xfGrab(st.d[st.sel]), moved: false };
+        return;
+      }
+      if (touches.size > 2) return;
+    }
+    const hd = e.target.dataset && e.target.dataset.handle;
+    if (hd && st.xf && xfKind(st.sel)) return startResize(e, svg, hd);
     const el = e.target.closest('[data-part]');
     const part = el ? el.dataset.part : null;
     if (part === 'stamps') return;
@@ -263,15 +326,32 @@
     }
   }
   window.addEventListener('pointermove', (e) => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) {
+      if (touches.size < 2) return;
+      if (!pinch.moved) { snapshot(true); pinch.moved = true; }
+      xfScale(pinch.part, pinch.base, tdist() / pinch.d0); queueRender(); return;
+    }
+    const svg0 = $('#stage svg');
+    if (xform) { if (svg0) moveResize(e, svg0); return; }
     if (!drag) return;
-    const svg = $('#stage svg'); if (!svg) return;
+    const svg = svg0; if (!svg) return;
     const p = svgPt(svg, e);
     if (!drag.moved) { snapshot(true); drag.moved = true; }
     const dx = Math.round(p.x - drag.p0.x), dy = Math.round(p.y - drag.p0.y);
     for (const [k, x, y] of drag.start) { st.d[k].x = x + dx; st.d[k].y = y + dy; }
     queueRender();
   });
-  window.addEventListener('pointerup', () => { const moved = drag && drag.moved; if (moved) syncInputs(); drag = null; if (moved && st.d.fx && st.d.fx.aged) queueRender(); });
+  function endPointer(e) {
+    touches.delete(e.pointerId);
+    const moved = (drag && drag.moved) || (xform && xform.moved) || (pinch && pinch.moved);
+    if (pinch && touches.size >= 2) return;
+    if (moved) syncInputs();
+    drag = null; xform = null; pinch = null;
+    if (moved && st.d.fx && st.d.fx.aged) queueRender();
+  }
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
 
   // Bring a section's title to the top of the controls: right under the yellow line on a computer,
   // right under the pinned header and preview on a phone.
@@ -1672,8 +1752,14 @@
     });
     $('#exBtn').onclick = doExport;
     $('#exFormat').addEventListener('change', syncExportUi); syncExportUi();
+    $('#xfBtn').addEventListener('click', () => setXf(!st.xf));
     window.addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+      const k = e.key.toLowerCase();
+      // Free Transform: Ctrl+T (the desktop app; browsers keep Ctrl+T for a new tab) or plain T
+      if (k === 't' && !e.altKey && !e.shiftKey) { e.preventDefault(); setXf(!st.xf); return; }
+      if (st.xf && (k === 'escape' || k === 'enter')) { e.preventDefault(); setXf(false); return; }
+      if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) { e.preventDefault(); redo(); }
     });
