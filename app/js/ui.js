@@ -24,7 +24,7 @@
   };
 
   const st = {
-    d: PM.defaultDesign(), mode: 'auto', view: 'flat', sel: null, ph: true,
+    d: PM.defaultDesign(), mode: 'auto', view: 'flat', sel: null, ph: true, colorLocks: {},
     undo: [], redo: [], lastSnap: 0, step: 0,
     leagues: ['nfl', 'mlb', 'nba', 'nhl', 'cfb', 'cbase', 'epl', 'efl'],
     results: [], lastTeam: null, bulkFiles: [], bulkOut: null,
@@ -138,6 +138,8 @@
     else if (/^stamps\.items\.\d\.size$/.test(path)) { st.d.stamps.base = v; st.d.stamps.baseY = st.d.stamps.y; }
     else if (path === 'stamps.y') st.d.stamps.baseY = v;
     if (KNOCK_PATHS.test(path)) reKnock();
+    // editing a locked color moves the lock with it
+    { const m = path.match(/^palette\.(primary|secondary|tertiary|field)$/); if (m && st.colorLocks[m[1]] && PM.colors.norm(v)) { st.colorLocks[m[1]] = PM.colors.norm(v); saveLocks(); } }
     queueRender();
   }
   function setLayer(k, prop, v) {
@@ -157,6 +159,21 @@
     PM.auto.autoKnockouts(d).then((ch) => { if (ch && st.d === d) { syncInputs(); queueRender(); } }).catch(() => {});
   }
   const KNOCK_PATHS = /^(mark\.src|mark\.show|maker\.src|maker\.show|stamps\.items\.\d\.(src|show)|(line1|line2|extra)\.(img|useImg)|(stripes|hoops|hockey|edge|split|bands|grid|bnr)\.\w+|field\.color)$/;
+  // ---------- Color locks ----------
+  function saveLocks() { PM.colorLocks = st.colorLocks; try { localStorage.setItem('pm_color_locks', JSON.stringify(st.colorLocks)); } catch {} }
+  function lockRow(label, slot) {
+    const on = !!st.colorLocks[slot];
+    const b = h('button', { class: 'lk' + (on ? ' on' : ''), type: 'button', title: on ? 'Unlock this color' : 'Lock this color',
+      onclick: () => {
+        const cur = PM.colors.norm(st.d.palette && st.d.palette[slot]);
+        if (st.colorLocks[slot]) delete st.colorLocks[slot];
+        else if (cur) st.colorLocks[slot] = cur;
+        else { toast('Pick a color first, then lock it'); return; }
+        saveLocks(); buildPanel(); toast(st.colorLocks[slot] ? `${label} locked at ${cur}` : `${label} unlocked`, 2200);
+      } }, on ? '🔒' : '🔓');
+    return row(label, h('div', { class: 'col' }, cColor('palette.' + slot), b));
+  }
+  const locksNote = () => { const n = Object.keys(st.colorLocks || {}).length; return n ? h('p', { class: 'fine', style: 'margin:0 0 6px' }, `🔒 ${n} locked color${n > 1 ? 's' : ''} (${Object.keys(st.colorLocks).join(', ')}) will be kept. Change them under Manual → Team colors.`) : ''; };
   function fitNow(keys) {
     const d = st.d;
     const ks = (keys || ['mark', 'line1', 'line2', 'extra', 'years', 'stamps']).filter((k) => !PM.isLocked(d, k));
@@ -641,8 +658,9 @@
     palette: {
       title: 'Team colors', build: () => [
         h('p', { class: 'lead', style: 'margin:0' }, 'Change these, then press Apply to recolor every part using the standard layout.'),
-        row('Primary', cColor('palette.primary')), row('Secondary', cColor('palette.secondary')),
-        row('Tertiary', cColor('palette.tertiary')), row('Felt', cColor('palette.field')),
+        lockRow('Primary', 'primary'), lockRow('Secondary', 'secondary'),
+        lockRow('Tertiary', 'tertiary'), lockRow('Felt', 'field'),
+        h('p', { class: 'fine', style: 'margin:0' }, '🔒 Lock a color to keep it through team, logo era, wordmark style, background and product changes, and on every row of a Bulk run.'),
         row('Wordmark style', cSelect('wordStyle', Object.entries(PM.colors.STYLES).map(([k, v]) => [k, v.label]))),
         h('div', { class: 'btns' },
           h('button', { class: 'primary', onclick: () => { const d = clone(st.d); PM.colors.applyPalette(d, d.palette, d.wordStyle); PM.auto.layoutText(d); replaceDesign(d); toast('Colors applied to all parts'); } }, 'Apply to all parts'),
@@ -1196,7 +1214,7 @@
   }
   function buildAuto(p) {
     p.append(
-      h('h2', {}, 'Automatic'),
+      h('h2', {}, 'Automatic'), locksNote(),
       h('p', { class: 'lead' }, isSched() ? "Pick a team: its colors and logo fill in, and pro and major college schedules load from ESPN. Or import a calendar file or paste the schedule." : isGame() ? "Add a photo, pick your team, then set the opponent, date and place (or pick a game from a loaded schedule)." : isC() ? 'Add a photo, a name and a position, then pick a team for its colors and logo.' : isP() ? 'Add a photo and a name, then pick a team for the colors and logos.' : isB() ? 'Pick a team for a championship banner. Colors, logo, league stamps and wordmark are filled in; add the title and years below.' : 'Pick a team. Colors, logo, league stamps and wordmark are filled in for you.'),
       isP() ? posterCard() : isB() ? bannerCard() : '', // '' not null: p.append prints null as text
       h('div', { class: 'card' }, h('h3', {}, 'Find a team'), teamSearch((t) => pickTeam(t)),
@@ -1405,7 +1423,7 @@
         say(`Done. ${files.length} files.`); run.disabled = false; dl.hidden = false;
       },
     }, 'Make pennants');
-    p.append(h('h2', {}, 'Bulk maker'),
+    p.append(h('h2', {}, 'Bulk maker'), locksNote(),
       h('p', { class: 'lead' }, 'One row per pennant. Leave colors or logo blank (or write auto) to pull them from the databases. Logo cells can be an uploaded file name or an image link.'),
       h('div', { class: 'card' }, h('h3', {}, '1. Spreadsheet (CSV)'), ta,
         h('div', { class: 'btns', style: 'margin-top:6px' },
@@ -1566,6 +1584,8 @@
     try { const s = localStorage.getItem('pm_design'); if (s) st.d = load(JSON.parse(s)); } catch {}
     try { const m = localStorage.getItem('pm_mode'); if (m) st.mode = m; } catch {}
     try { const e = JSON.parse(localStorage.getItem('pm_era') || 'null'); if (e) Object.assign(st.era, e); } catch {}
+    try { st.colorLocks = JSON.parse(localStorage.getItem('pm_color_locks') || '{}') || {}; } catch { st.colorLocks = {}; }
+    PM.colorLocks = st.colorLocks;
     document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
     document.querySelectorAll('#productSw button').forEach((b) => b.addEventListener('click', () => setProduct(b.dataset.product)));
     document.querySelectorAll('#viewSeg button').forEach((b) => b.addEventListener('click', () => {

@@ -84,6 +84,10 @@ window.PM = window.PM || {};
   // Apply a palette to every colorable part of a design.
   C.applyPalette = (d, pal, style) => {
     const p = C.fixPalette(pal);
+    // Color locks (set in Team colors): a locked slot keeps its color through team, era, style, background,
+    // product and Bulk changes, because every one of those recolors through here.
+    const locks = (PM.colorLocks && typeof PM.colorLocks === 'object') ? PM.colorLocks : {};
+    for (const k of ['primary', 'secondary', 'tertiary', 'field']) if (locks[k]) p[k] = locks[k];
     const { primary: P, secondary: S, field: F } = p;
     const T = p.tertiary || S;
     style = style || d.wordStyle || 'block';
@@ -155,6 +159,7 @@ window.PM = window.PM || {};
     d.extra.fill = textColor;
     const tpl = PM.TEMPLATES && PM.TEMPLATES[d.template];
     if (tpl && tpl.palette) tpl.palette(d, p);
+    if (locks.field && !(tpl && tpl.poster)) d.field.color = locks.field; // a background's own felt choice doesn't override a lock
     return d;
   };
 
