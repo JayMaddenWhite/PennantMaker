@@ -1,4 +1,4 @@
-// Output renderers: flat SVG, flat PNG, felt mockup, 8-bit.
+// Output renderers: flat SVG, flat PNG, felt mockup, bead / cross-stitch chart.
 window.PM = window.PM || {};
 (function (PM) {
   const R = {};
@@ -288,7 +288,8 @@ window.PM = window.PM || {};
     return out;
   };
 
-  // ---------- 8-bit: real pixel art ----------
+  // ---------- Pixel grid (bead and cross-stitch charts) ----------
+  // (8-bit pixel art was retired; this grid now feeds only the chart export.)
   // Instead of shrinking the finished pennant, each part is drawn on a small pixel grid:
   // hard-edged shapes, the logo reduced to a few colors with an outline, lettering in a
   // pixel font, a 1 px sprite outline and two-tone edge shading. Presets set the palette.
@@ -483,15 +484,6 @@ window.PM = window.PM || {};
     return { w: W, h: H, px };
   };
 
-  R.pixel = async (d, { width = 2000, pixels = 128, preset = 'nes', bg = null } = {}) => {
-    const g = await R.pixelGrid(d, { w: pixels, preset });
-    const lo = canvas(g.w, g.h); lo.getContext('2d').putImageData(new ImageData(g.px, g.w, g.h), 0, 0);
-    const f = Math.max(1, Math.round(width / g.w));
-    const out = canvas(g.w * f, g.h * f), o = out.getContext('2d');
-    if (bg) { o.fillStyle = bg; o.fillRect(0, 0, out.width, out.height); }
-    o.imageSmoothingEnabled = false; o.drawImage(lo, 0, 0, out.width, out.height);
-    return out;
-  };
 
   // ---------- Bead / cross-stitch chart ----------
   // A printable grid: every cell = one bead or stitch, with a symbol per color and a legend with counts.
@@ -547,7 +539,7 @@ window.PM = window.PM || {};
   R.render = (d, style, o = {}) => {
     if (style === 'felt') return R.felt(d, o);
     if (style === 'aged') return R.felt(d, Object.assign({}, o, { aged: true }));
-    if (style === 'pixel') return R.pixel(d, o);
+    // 8-bit was retired: anything still asking for it gets the flat look
     if (style === 'chart') return R.chart(d, o);
     return R.flat(d, o);
   };

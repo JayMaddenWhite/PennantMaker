@@ -178,7 +178,7 @@
       clearTimeout(rasterT);
       rasterT = setTimeout(async () => {
         try {
-          const c = await PM.out.render(st.d, st.view, { width: 1600, bg: st.view === 'felt' || st.view === 'aged' ? 'wall' : null, pixels: +$('#exPixels').value || 128, preset: $('#exPreset').value });
+          const c = await PM.out.render(st.d, st.view, { width: 1600, bg: st.view === 'felt' || st.view === 'aged' ? 'wall' : null });
           if (seq !== renderSeq) return;
           stage.innerHTML = ''; stage.append(h('img', { src: c.toDataURL('image/png'), alt: 'Pennant preview' }));
         } catch (e) { console.error(e); stage.innerHTML = '<p>Preview failed: ' + PM.esc(e.message) + '</p>'; }
@@ -1318,10 +1318,10 @@
     const logos = h('input', { type: 'file', accept: 'image/*', multiple: true });
     const logoCount = h('small', {}, st.bulkFiles.length ? `${st.bulkFiles.length} files loaded` : '');
     logos.addEventListener('change', () => { st.bulkFiles = [...logos.files]; logoCount.textContent = `${st.bulkFiles.length} files loaded`; });
-    const outs = { png: true, svg: false, felt: true, aged: false, pixel: false, sheet: true };
+    const outs = { png: true, svg: false, felt: true, aged: false, sheet: true };
     const outChk = (k, label) => { const c = h('input', { type: 'checkbox', checked: outs[k] }); c.addEventListener('change', () => { outs[k] = c.checked; }); return h('label', { class: 'chk' }, c, label); };
     const feltBg = h('select', {}, h('option', { value: 'wall' }, 'Beige wall'), h('option', { value: 'transparent' }, 'Transparent'));
-    const sheetStyle = h('select', {}, h('option', { value: 'felt' }, 'Felt'), h('option', { value: 'flat' }, 'Flat'), h('option', { value: 'aged' }, 'Aged'), h('option', { value: 'pixel' }, '8-bit'));
+    const sheetStyle = h('select', {}, h('option', { value: 'felt' }, 'Felt'), h('option', { value: 'flat' }, 'Flat'), h('option', { value: 'aged' }, 'Aged'));
     const log = h('div', { class: 'log' }, 'Ready.');
     const thumbs = h('div', { class: 'thumbs' });
     const dl = h('button', { class: 'primary', hidden: !st.bulkOut, onclick: () => st.bulkOut && PM.out.download(st.bulkOut, 'pennants.zip') }, 'Download ZIP');
@@ -1343,7 +1343,6 @@
             let feltC = null;
             if (outs.felt) { feltC = await PM.out.felt(d, { width: 2400, bg: feltBg.value }); files.push({ name: `felt/${slug}.png`, data: await PM.out.canvasBlob(feltC) }); }
             if (outs.aged) files.push({ name: `aged/${slug}.png`, data: await PM.out.canvasBlob(await PM.out.felt(d, { width: 2400, bg: feltBg.value, aged: true })) });
-            if (outs.pixel) files.push({ name: `8bit/${slug}.png`, data: await PM.out.canvasBlob(await PM.out.pixel(d, { width: 2000, pixels: 128, preset: 'nes' })) });
             if (outs.sheet) {
               const sc = sheetStyle.value === 'felt' && feltC && feltBg.value === 'transparent' ? feltC : await PM.out.render(d, sheetStyle.value, { width: 1200, bg: sheetStyle.value === 'felt' ? 'transparent' : null });
               sheetC.push(sc);
@@ -1365,7 +1364,7 @@
         h('p', { class: 'fine' }, 'Columns: ' + PM.bulk.COLUMNS.join(', ') + '. template = baseball, hoops, hockey, gridiron, edge, split or bands (blank matches the sport). era = a year like 1985 for the logo used that year (blank = current). style = block / outline / script / modern / slab / hoops / hockey. order = ABBA or ABAB. ties = both / top / bottom / none. stamp = file, link or none. league = nfl, mlb, nba, nhl, cfb, cbb, cbase, epl, efl…')),
       h('div', { class: 'card' }, h('h3', {}, '2. Logo files (optional)'), logos, logoCount),
       h('div', { class: 'card' }, h('h3', {}, '3. Outputs'),
-        h('div', { class: 'col' }, outChk('png', 'Flat PNG'), outChk('svg', 'Vector SVG'), outChk('felt', 'Felt PNG'), outChk('aged', 'Aged PNG'), outChk('pixel', '8-bit PNG'), outChk('sheet', 'Contact sheet')),
+        h('div', { class: 'col' }, outChk('png', 'Flat PNG'), outChk('svg', 'Vector SVG'), outChk('felt', 'Felt PNG'), outChk('aged', 'Aged PNG'), outChk('sheet', 'Contact sheet')),
         h('div', { class: 'sec-body', style: 'padding:8px 0 0' }, row('Felt background', feltBg), row('Sheet style', sheetStyle))),
       h('div', { class: 'btns' }, run, dl), log, thumbs);
   }
@@ -1474,20 +1473,19 @@
         const c = await PM.out.chart(st.d, { cells: +$('#exCells').value || 58, kind, maxColors: +$('#exColors').value || 10 });
         await PM.out.saveAs(await PM.out.canvasBlob(c), `${fileBase()} (${kind === 'beads' ? 'bead pattern' : 'cross-stitch chart'}).png`);
       } else {
-        const o = { width, bg: bg === 'transparent' ? null : bg === 'wall' && fmt !== 'felt' && fmt !== 'aged' ? '#e6ded1' : bg, pixels: +$('#exPixels').value || 128, preset: $('#exPreset').value };
+        const o = { width, bg: bg === 'transparent' ? null : bg === 'wall' && fmt !== 'felt' && fmt !== 'aged' ? '#e6ded1' : bg };
         if (fmt === 'felt' || fmt === 'aged') o.bg = bg;
         const c = await PM.out.render(st.d, fmt === 'png' ? 'flat' : fmt, o);
-        const tag = { png: 'flat', felt: 'felt', aged: 'aged vintage', pixel: '8-bit ' + $('#exPreset').selectedOptions[0].text }[fmt] || fmt;
+        const tag = { png: 'flat', felt: 'felt', aged: 'aged vintage' }[fmt] || fmt;
         await PM.out.saveAs(await PM.out.canvasBlob(c), `${fileBase()} (${tag}).png`);
       }
       toast('Downloaded');
     } catch (e) { console.error(e); toast('Export failed: ' + e.message, 4000); }
     btn.disabled = false; syncExportUi();
   }
-  const EX_LABEL = { svg: 'Download SVG', png: 'Download flat PNG', felt: 'Download felt PNG', aged: 'Download aged PNG', pixel: 'Download 8-bit PNG', chart: 'Download chart', printpdf: 'Download print PDF', tiled: 'Download home-print PDF', cut: 'Download cut files' };
+  const EX_LABEL = { svg: 'Download SVG', png: 'Download flat PNG', felt: 'Download felt PNG', aged: 'Download aged PNG', chart: 'Download chart', printpdf: 'Download print PDF', tiled: 'Download home-print PDF', cut: 'Download cut files' };
   function syncExportUi() {
     const fmt = $('#exFormat').value;
-    document.querySelectorAll('.px-only').forEach((el) => { el.style.display = fmt === 'pixel' || st.view === 'pixel' ? '' : 'none'; });
     document.querySelectorAll('.chart-only').forEach((el) => { el.style.display = fmt === 'chart' ? '' : 'none'; });
     const real = ['printpdf', 'tiled', 'cut'].includes(fmt);
     document.querySelectorAll('.real-only').forEach((el) => { el.style.display = real ? '' : 'none'; });
@@ -1500,12 +1498,12 @@
     }
     $('#exBtn').textContent = EX_LABEL[fmt] || 'Download';
   }
-  // The export follows the preview: viewing Felt exports felt, Aged exports aged, 8-bit exports pixel art.
-  const VIEW_FMT = { felt: 'felt', aged: 'aged', pixel: 'pixel' };
+  // The export follows the preview: viewing Felt exports felt, Aged exports aged.
+  const VIEW_FMT = { felt: 'felt', aged: 'aged' };
   function followView() {
     const f = $('#exFormat');
     if (VIEW_FMT[st.view]) f.value = VIEW_FMT[st.view];
-    else if (['felt', 'aged', 'pixel'].includes(f.value)) f.value = 'png';
+    else if (['felt', 'aged', 'pixel'].includes(f.value)) f.value = 'png'; // 'pixel' = retired 8-bit
     if ((st.view === 'felt' || st.view === 'aged') && $('#exBg').value === 'transparent') { /* keep the user's choice */ }
     syncExportUi();
   }
@@ -1559,7 +1557,6 @@
     });
     $('#exBtn').onclick = doExport;
     $('#exFormat').addEventListener('change', syncExportUi); syncExportUi();
-    for (const id of ['#exPreset', '#exPixels']) $(id).addEventListener('change', () => { if (st.view === 'pixel') render(); });
     window.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
       if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }

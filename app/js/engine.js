@@ -1448,7 +1448,7 @@ window.PM = window.PM || {};
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${W} ${H}" width="${opts.width || W}" height="${opts.height || H}"${opts.crisp ? ' shape-rendering="crispEdges"' : ''}>${style}${bg}${s}</svg>`;
   };
 
-  // Colors that appear in the design (used for 8-bit palette + swatches)
+  // Colors that appear in the design (used for chart palettes + swatches)
   PM.designColors = (d) => {
     PM.fillMissing(d);
     const set = new Set([d.field.color, d.spine.outer, d.spine.inner, d.spine.stitch, d.stripes.colorA, d.stripes.colorB,

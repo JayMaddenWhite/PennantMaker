@@ -19,7 +19,7 @@ Both need internet access for fonts and logo lookups.
 - **Automatic:** search a team. Colors, logo, league and conference stamps and the wordmark are filled in.
 - **Guided:** a 10-step walkthrough, one part per step, each starting from a suggestion.
 - **Manual:** every setting for every part. Click a part on the pennant to jump to it, and drag logos and text to move them.
-- **Bulk:** a CSV (download the template from the Bulk tab) plus optional logo files. Produces a ZIP with flat PNGs, SVGs, felt PNGs, 8-bit PNGs, the saved designs and a contact sheet.
+- **Bulk:** a CSV (download the template from the Bulk tab) plus optional logo files. Produces a ZIP with flat PNGs, SVGs, felt PNGs, aged PNGs, the saved designs and a contact sheet.
 
 ## Fonts
 
@@ -36,7 +36,7 @@ High schools aren't in the team databases. The team search and the logo **Find**
 
 ## Outputs
 
-Flat vector (SVG, fonts embedded), flat PNG, felt mockup PNG (beige wall or transparent), 8-bit PNG.
+Flat vector (SVG, fonts embedded), flat PNG, felt mockup PNG (beige wall or transparent), aged vintage PNG, bead / cross-stitch chart.
 
 ## Championship banners
 
@@ -47,7 +47,7 @@ team lookup, colors, logos, wordmarks, fonts, layers, swap buttons and auto-fit 
 - Lettering: the team name (or its wordmark) under the logo, a top line from the league (SUPER BOWL, WORLD SERIES,
   STANLEY CUP, NATIONAL...), CHAMPIONS, and a list of championship years that lines itself up in rows and shrinks to
   stay above the bottom edge. Change any of it in Automatic → Banner lettering or under Manual.
-- A top sleeve with stitching, a hanging cord and a wooden rod. Felt, Aged, 8-bit, print PDF (12 in to 6 ft tall),
+- A top sleeve with stitching, a hanging cord and a wooden rod. Felt, Aged, print PDF (12 in to 6 ft tall),
   tiled home print and cut files all work for banners.
 - Bulk: set `template` to `rafter banner`, `two-tone banner` or `varsity banner`, and fill the `kicker`, `title`,
   `years` (separated by `;`) and `shape` columns.
