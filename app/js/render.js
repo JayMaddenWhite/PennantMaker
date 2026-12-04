@@ -25,10 +25,17 @@ window.PM = window.PM || {};
   const T = (d) => (d && PM.TEMPLATES[d.template]) || PM.TEMPLATES.classic;
 
   // ---------- Flat PNG ----------
-  R.flat = async (d, { width = 2000, bg = null } = {}) => {
-    const t = T(d), h = width * t.H / t.W;
-    const svg = await R.svg(d, { width, height: h, bg: bg || undefined });
-    return R.svgToCanvas(svg, width, h);
+  // Flat render. Effects (d.fx) apply unless `aged` is passed: the aged pass runs on the bare piece, then the background goes behind it.
+  R.flat = async (d, { width = 2000, bg = null, aged } = {}) => {
+    const t = T(d), h = width * t.H / t.W, age = aged ?? !!(d.fx && d.fx.aged);
+    const svg = await R.svg(d, { width, height: h, bg: age ? undefined : (bg || undefined) });
+    const c = await R.svgToCanvas(svg, width, h);
+    if (!age) return c;
+    const a = ageFelt(c, d, width / t.W, t);
+    if (!bg) return a;
+    const out = canvas(width, h), o = out.getContext('2d');
+    o.fillStyle = bg; o.fillRect(0, 0, width, h); o.drawImage(a, 0, 0);
+    return out;
   };
 
   // ---------- Felt texture (generated once, tileable) ----------
@@ -157,6 +164,7 @@ window.PM = window.PM || {};
     x.restore();
     // clip everything back to the pennant (stains must not land on the wall)
     x.save(); x.globalCompositeOperation = 'destination-in'; x.drawImage(src, 0, 0); x.restore();
+    if (t.poster) return c;   // paper (posters, cards): faded, stained and creased, but no frayed felt or tack holes
     // frayed edges: nibble the top and bottom edges, and let a few fibers stick out
     const tipX = (d.field.tipX || t.tipX) * k, tipY = (t.top + t.bottom) / 2 * k, bx = t.bodyX * k;
     let edges = [[bx, t.top * k, tipX, tipY, 1], [bx, t.bottom * k, tipX, tipY, -1]];
@@ -192,7 +200,8 @@ window.PM = window.PM || {};
 
   // ---------- Felt mockup (a photo-style felt pennant) ----------
   // bg: 'wall' (beige wall) | 'transparent' | any CSS color
-  R.felt = async (d, { width = 2400, bg = 'wall', wave = 1, aged = false } = {}) => {
+  R.felt = async (d, { width = 2400, bg = 'wall', wave = 1, aged } = {}) => {
+    aged = aged ?? !!(d.fx && d.fx.aged);   // the design's Effects, unless the caller says otherwise
     if (aged) wave *= 1.5;
     const t = T(d);
     const pad = Math.round(width * 0.06);

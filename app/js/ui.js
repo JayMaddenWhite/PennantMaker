@@ -168,7 +168,25 @@
     if (st.view === 'flat') {
       await PM.ensureFonts(st.d);
       if (seq !== renderSeq) return;
-      stage.innerHTML = PM.renderSVG(st.d, { placeholders: st.ph });
+      // Flat + Effects: the aged image sits under the live SVG, which stays clickable (its paint is hidden, the selection box isn't)
+      const aged = !!(st.d.fx && st.d.fx.aged);
+      stage.innerHTML = aged ? `<div class="flatwrap">${PM.renderSVG(st.d, { placeholders: st.ph })}</div>` : PM.renderSVG(st.d, { placeholders: st.ph });
+      stage.classList.toggle('aging', aged && !!st.agedImg && !drag);
+      if (aged && st.agedImg) stage.querySelector('.flatwrap').prepend(h('img', { class: 'aged', src: st.agedImg, alt: '' }));
+      if (aged && !drag) {
+        clearTimeout(rasterT);
+        rasterT = setTimeout(async () => {
+          try {
+            const c = await PM.out.render(st.d, 'flat', { width: 1600 });
+            if (seq !== renderSeq) return;
+            st.agedImg = c.toDataURL('image/png');
+            const wrap = stage.querySelector('.flatwrap'); if (!wrap) return;
+            const old = wrap.querySelector('img.aged'); if (old) old.remove();
+            wrap.prepend(h('img', { class: 'aged', src: st.agedImg, alt: '' }));
+            stage.classList.toggle('aging', !drag);
+          } catch (e) { console.error(e); }
+        }, 350);
+      }
       for (const k of PM.LAYER_KEYS) if (PM.isLocked(st.d, k)) stage.querySelectorAll(`[data-part="${k}"]`).forEach((el) => { el.style.pointerEvents = 'none'; });
       highlight();
       $('#stageHint').textContent = st.mode === 'bulk' ? '' : 'Click any part to edit it. Drag logos and text to move them.';
@@ -178,7 +196,7 @@
       clearTimeout(rasterT);
       rasterT = setTimeout(async () => {
         try {
-          const c = await PM.out.render(st.d, st.view, { width: 1600, bg: st.view === 'felt' || st.view === 'aged' ? 'wall' : null });
+          const c = await PM.out.render(st.d, st.view, { width: 1600, bg: st.view === 'felt' ? 'wall' : null });
           if (seq !== renderSeq) return;
           stage.innerHTML = ''; stage.append(h('img', { src: c.toDataURL('image/png'), alt: 'Pennant preview' }));
         } catch (e) { console.error(e); stage.innerHTML = '<p>Preview failed: ' + PM.esc(e.message) + '</p>'; }
@@ -225,7 +243,7 @@
     for (const [k, x, y] of drag.start) { st.d[k].x = x + dx; st.d[k].y = y + dy; }
     queueRender();
   });
-  window.addEventListener('pointerup', () => { if (drag && drag.moved) syncInputs(); drag = null; });
+  window.addEventListener('pointerup', () => { const moved = drag && drag.moved; if (moved) syncInputs(); drag = null; if (moved && st.d.fx && st.d.fx.aged) queueRender(); });
 
   // Bring a section's title to the top of the controls: right under the yellow line on a computer,
   // right under the pinned header and preview on a phone.
@@ -1398,6 +1416,7 @@
     document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === st.mode));
     document.querySelectorAll('#productSw button').forEach((b) => b.classList.toggle('on', b.dataset.product === PM.productOf(st.d)));
     syncProductUi();
+    const fx = $('#fxAged'); if (fx) fx.checked = !!(st.d.fx && st.d.fx.aged);
   }
   // Posters are paper: no felt or aged-felt views, no felt cut files, no bead charts.
   function syncProductUi() {
@@ -1471,7 +1490,8 @@
   function saveDesign() { PM.out.saveAs(new Blob([JSON.stringify(st.d, null, 1)], { type: 'application/json' }), fileBase() + '.pennant.json'); }
   let pT;
   function persist() { clearTimeout(pT); pT = setTimeout(() => { try { localStorage.setItem('pm_design', JSON.stringify(st.d)); } catch { /* storage full or blocked */ } }, 500); }
-  const load = (obj) => deepMerge(PM.defaultDesign(), obj);
+  // older designs: one saved while viewing Aged (view or style 'aged') opens with the Aged effect on
+  const load = (obj) => { const d = deepMerge(PM.defaultDesign(), obj); if (obj && (obj.view === 'aged' || obj.style === 'aged') && !(obj.fx && 'aged' in obj.fx)) d.fx.aged = true; return d; };
 
   // ---------- export ----------
   async function doExport() {
@@ -1497,7 +1517,7 @@
         const o = { width, bg: bg === 'transparent' ? null : bg === 'wall' && fmt !== 'felt' && fmt !== 'aged' ? '#e6ded1' : bg };
         if (fmt === 'felt' || fmt === 'aged') o.bg = bg;
         const c = await PM.out.render(st.d, fmt === 'png' ? 'flat' : fmt, o);
-        const tag = { png: 'flat', felt: 'felt', aged: 'aged vintage' }[fmt] || fmt;
+        const tag = ({ png: 'flat', felt: 'felt', aged: 'aged vintage' }[fmt] || fmt) + (st.d.fx && st.d.fx.aged && fmt !== 'aged' ? ', aged' : '');
         await PM.out.saveAs(await PM.out.canvasBlob(c), `${fileBase()} (${tag}).png`);
       }
       toast('Downloaded');
@@ -1519,8 +1539,8 @@
     }
     $('#exBtn').textContent = EX_LABEL[fmt] || 'Download';
   }
-  // The export follows the preview: viewing Felt exports felt, Aged exports aged.
-  const VIEW_FMT = { felt: 'felt', aged: 'aged' };
+  // The export follows the preview: viewing Felt exports felt. Effects (Aged) ride along in every image export.
+  const VIEW_FMT = { felt: 'felt' };
   function followView() {
     const f = $('#exFormat');
     if (VIEW_FMT[st.view]) f.value = VIEW_FMT[st.view];
@@ -1542,6 +1562,7 @@
     }));
     $('#viewSeg [data-view="flat"]').classList.add('on');
     $('#phToggle').addEventListener('change', (e) => { st.ph = e.target.checked; render(); });
+    $('#fxAged').addEventListener('change', (e) => { snapshot(true); st.d.fx = Object.assign({}, st.d.fx, { aged: e.target.checked }); st.agedImg = null; queueRender(); });
     $('#stage').addEventListener('pointerdown', onStageDown);
     // phones: the pinned preview sits just under the (wrapping) header
     const topEl = $('.top'), setTop = () => document.documentElement.style.setProperty('--top-h', Math.round(topEl.getBoundingClientRect().height) + 'px');

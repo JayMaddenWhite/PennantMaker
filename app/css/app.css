@@ -311,3 +311,10 @@ details.subsec > .sub-body { display: flex; flex-direction: column; gap: 9px; pa
 /* poster photo slot */
 .img-slot .photo-thumb { width: 64px; height: 84px; border-radius: 6px; border: 1px dashed var(--line); display: grid; place-items: center; background: var(--chip); overflow: hidden; flex: none; font-size: 11px; color: var(--muted); text-align: center; }
 .img-slot .photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Effects (Aged...) beside the Flat / Felt tabs; Flat + Aged draws the aged image under the clickable live SVG */
+.fx-bar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.fx-bar > span { text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.stage .flatwrap { position: relative; width: 100%; display: flex; justify-content: center; }
+.stage .flatwrap > img.aged { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; pointer-events: none; }
+.stage.aging .flatwrap svg > :not(.sel-box) { opacity: 0; }

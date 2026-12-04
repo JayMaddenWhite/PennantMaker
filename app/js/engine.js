@@ -933,6 +933,8 @@ window.PM = window.PM || {};
       bandColor: '#c8102e', bandColor2: '#ffffff', paperA: '#8a5a32', paperB: '#3d2410', logoCorner: 'off' },
     // schedule posters: one game per line ("Tue Oct 21 | @ | Magic | 7:00 PM"), opponent logos by name
     sched: { text: '', font: 'Oswald', showLogos: true, shade: true, logos: {} },
+    // Effects that layer over Flat or Felt (more to come: sun-faded, creased, stitched edge, worn texture, vintage paper)
+    fx: { aged: false },
     // game-day posters: the opponent, home (vs) or away (@), and our short name under our logo
     game: { opp: '', oppLogo: null, ha: 'vs', us: '' },
     // stacking order of the parts on the felt, bottom to top (see PM.stackOf)

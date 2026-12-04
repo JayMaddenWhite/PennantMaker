@@ -36,7 +36,7 @@ High schools aren't in the team databases. The team search and the logo **Find**
 
 ## Outputs
 
-Flat vector (SVG, fonts embedded), flat PNG, felt mockup PNG (beige wall or transparent), aged vintage PNG, bead / cross-stitch chart.
+Flat vector (SVG, fonts embedded), flat PNG, felt mockup PNG (beige wall or transparent), bead / cross-stitch chart. The preview has two styles, Flat and Felt; Effects (Aged for now) layer over either and ride along in image exports.
 
 ## Championship banners
 
