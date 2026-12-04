@@ -1132,7 +1132,42 @@ window.PM = window.PM || {};
     }
     return ch;
   };
-  PM.fitToPennant = async (d, keys = ['mark', 'line1', 'line2', 'extra', 'years']) => {
+  // League / conference stamps as a pair: both logos get the same visible height (a wide logo in its square box
+  // looks small next to a round one), then the row slides down a little and both shrink together until each one
+  // clears the pennant's slanted top edge. Works from a remembered base size and row height, so refitting never creeps.
+  // ars: each stamp image's width / height.
+  PM.fitStampsToPennant = (d, ars) => {
+    const S = d.stamps, g = PM.geom(d), t = g.t;
+    if (!S || t.banner || t.poster) return false;
+    const shown = S.items.map((it, i) => [it, i]).filter(([it]) => it.show && it.src);
+    if (!shown.length) return false;
+    const base = S.base || Math.max(...S.items.map((it) => it.size || 68));
+    const baseY = S.baseY ?? S.y;
+    S.base = base; S.baseY = baseY;
+    const H = base * 0.82, pad = 8;
+    const ar = (i) => ars[i] || 1;
+    const sizes = shown.map(([, i]) => Math.min(H * Math.max(1, ar(i)), base * 1.6));
+    const yTop = (x) => t.top + g.a * (x - t.bodyX);
+    const fits = (k, y) => {
+      let sx = S.x;
+      for (let j = 0; j < shown.length; j++) {
+        const a = ar(shown[j][1]), sz = sizes[j] * k, w = sz * Math.min(1, a), h = sz * Math.min(1, 1 / a);
+        if (y - h / 2 < yTop(sx + sz / 2 + w / 2) + pad) return false;
+        sx += sz + S.gap;
+      }
+      return true;
+    };
+    let pick = null;
+    for (let k = 1; k >= 0.55 && !pick; k -= 0.03) {
+      for (let dy = 0; dy <= 24 && !pick; dy += 4) if (fits(k, baseY + dy)) pick = [k, baseY + dy];
+    }
+    if (!pick) pick = [0.55, baseY + 24];
+    let ch = false;
+    shown.forEach(([it], j) => { const v = Math.round(sizes[j] * pick[0]); if (it.size !== v) { it.size = v; ch = true; } });
+    if (S.y !== pick[1]) { S.y = pick[1]; ch = true; }
+    return ch;
+  };
+  PM.fitToPennant = async (d, keys = ['mark', 'line1', 'line2', 'extra', 'years', 'stamps']) => {
     if (PM.isPoster(d)) { if (PM.ensureFonts) await PM.ensureFonts(d); return PM.fitPoster(d, keys); }
     if (PM.isBanner(d)) {
       const ar = await aspectOf(d.mark && d.mark.src);
@@ -1141,6 +1176,10 @@ window.PM = window.PM || {};
     }
     let markCh = false;
     if (keys.includes('mark')) markCh = PM.fitMarkToPennant(d, await aspectOf(d.mark && d.mark.src));
+    if (keys.includes('stamps') && d.stamps) {
+      const ars = await Promise.all(d.stamps.items.map((it) => (it.show && it.src ? aspectOf(it.src) : 1)));
+      markCh = PM.fitStampsToPennant(d, ars) || markCh;
+    }
     if (PM.ensureFonts) await PM.ensureFonts(d);
     // the two wordmark lines share a centre: fit the big line (which may slide), then bring line 1 along
     const together = keys.includes('line1') && keys.includes('line2') && Math.abs(d.line1.x - d.line2.x) < 2;

@@ -189,7 +189,7 @@ window.PM = window.PM || {};
   };
 
   // Shrink / nudge the unlocked logo and wordmark lines so nothing spills over the spine or the pennant's edges.
-  A.fit = (d) => PM.fitToPennant(d, ['mark', 'line1', 'line2', 'extra', 'years'].filter((k) => !PM.isLocked(d, k))).catch(() => false);
+  A.fit = (d) => PM.fitToPennant(d, ['mark', 'line1', 'line2', 'extra', 'years', 'stamps'].filter((k) => !PM.isLocked(d, k))).catch(() => false);
 
   // ---------- Banners ----------
   // The words above CHAMPIONS, from the team's league.

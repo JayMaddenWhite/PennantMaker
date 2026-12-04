@@ -133,6 +133,10 @@
     if (/^(line1|line2|extra|years)\.(text|font|img|useImg|show|perRow|caps|smallCaps|align)$/.test(path)) fitNow([root]);
     else if (path === 'bnr.shape') fitNow(['years', 'mark']);
     else if (path === 'mark.src') fitNow(['mark', 'line1', 'line2']);
+    else if (/^stamps\.items\.\d\.(src|show)$/.test(path)) fitNow(['stamps']);
+    // a size set by hand becomes the pair's new base (the fit balances from it, it doesn't undo it)
+    else if (/^stamps\.items\.\d\.size$/.test(path)) { st.d.stamps.base = v; st.d.stamps.baseY = st.d.stamps.y; }
+    else if (path === 'stamps.y') st.d.stamps.baseY = v;
     queueRender();
   }
   function setLayer(k, prop, v) {
@@ -148,7 +152,7 @@
   // Shrink wordmark lines that poke past the felt (after their fonts load), then refresh.
   function fitNow(keys) {
     const d = st.d;
-    const ks = (keys || ['mark', 'line1', 'line2', 'extra', 'years']).filter((k) => !PM.isLocked(d, k));
+    const ks = (keys || ['mark', 'line1', 'line2', 'extra', 'years', 'stamps']).filter((k) => !PM.isLocked(d, k));
     PM.fitToPennant(d, ks).then((ch) => { if (ch && st.d === d) { syncInputs(); queueRender(); } }).catch(() => {});
   }
   function updUndo() { $('#undoBtn').disabled = !st.undo.length; $('#redoBtn').disabled = !st.redo.length; }
@@ -473,7 +477,7 @@
     set(path, data);
     const root = path.split('.')[0];
     if (path.endsWith('.img')) { set(root + '.useImg', !!data); set(root + '.show', true); if (data) set(root + '.imgAR', await aspectOf(data)); }
-    else if (root === 'stamps' && data) set(path.replace('.src', '.show'), true);
+    else if (root === 'stamps' && data) { set(path.replace('.src', '.show'), true); fitNow(['stamps']); }
     else if (data && (root === 'mark' || root === 'maker')) set(root + '.show', true);
     syncInputs(); queueRender();
   }
