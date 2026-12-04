@@ -45,6 +45,7 @@ textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-siz
 .seg button { border: none; background: transparent; padding: 4px 12px; border-radius: 7px; color: var(--muted); font-weight: 600; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow); }
 .chk { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.chk[hidden] { display: none; }
 .hint { color: var(--muted); font-size: 12px; }
 .stage { margin: 0 16px; background: var(--stage); border-radius: 14px; padding: 18px; display: flex; align-items: center; justify-content: center; min-height: 320px; position: relative;
   background-image: linear-gradient(45deg, rgba(0,0,0,.035) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.035) 75%), linear-gradient(45deg, rgba(0,0,0,.035) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.035) 75%);
@@ -325,3 +326,41 @@ details.subsec > .sub-body { display: flex; flex-direction: column; gap: 9px; pa
 
 /* Sports / Non-sports beside the team search */
 .kinds { display: flex; gap: 14px; margin: 8px 0 2px; font-size: 13px; }
+
+/* Schedule editor: one line per game */
+.games { display: flex; flex-direction: column; gap: 4px; max-height: 440px; overflow-y: auto; }
+.game { display: grid; grid-template-columns: 74px 30px 28px minmax(0, 1fr) 64px 20px; gap: 3px; align-items: center; }
+.game.ghead { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); position: sticky; top: 0; background: var(--panel); z-index: 1; padding-bottom: 2px; }
+#panel .game input[type=text] { width: 100%; min-width: 0; padding: 4px 5px; font-size: 12px; }
+.game .ha { padding: 3px 0; font-size: 12px; font-weight: 700; }
+.game .ha.away { background: var(--chip); color: var(--muted); }
+.game .glogo { width: 28px; height: 28px; padding: 1px; display: grid; place-items: center; color: var(--muted); }
+.game .glogo img { max-width: 24px; max-height: 24px; object-fit: contain; }
+.game .gx { padding: 2px 0; color: var(--muted); }
+details.subsec.raw textarea { margin-top: 6px; }
+@media (max-width: 860px) { .game { grid-template-columns: 80px 34px 30px minmax(0, 1fr) 70px 28px; } #panel .game input[type=text] { padding: 7px 6px; } }
+
+/* Plaque: the editor's own controls step aside */
+body.plaque-on #modes, body.plaque-on .export, body.plaque-on #viewSeg, body.plaque-on #fxBar, body.plaque-on #xfBtn,
+body.plaque-on .stage-bar label.chk, body.plaque-on #warnings, body.plaque-on .top-actions { display: none; }
+.plaque-view { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+.plaque-view canvas { display: block; max-width: 100%; max-height: 80vh; width: auto; height: auto; border-radius: 4px; }
+.plaque-view .pflip { position: absolute; transform: translate(-50%, -50%); width: 26px; height: 26px; padding: 0; border-radius: 4px; line-height: 1;
+  font-size: 11px; background: rgba(255,255,255,.9); color: #1d1d1d; border: 1px solid rgba(0,0,0,.45); box-shadow: 0 1px 4px rgba(0,0,0,.4); z-index: 2; }
+.plaque-view .pflip:hover { background: var(--yellow, #f2c230); border-color: #000; }
+.plaque-view .phit { position: absolute; pointer-events: none; border-radius: 3px; }
+.plaque-view .pflip:hover + .phit { outline: 2px dashed rgba(255,255,255,.85); outline-offset: 2px; }
+.plaque-empty { display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; color: var(--muted); max-width: 420px; padding: 40px 10px; }
+.plaque-empty b { color: var(--ink); font-size: 16px; }
+.plaque-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.prow { display: grid; grid-template-columns: 18px 28px minmax(0, 1fr) 30px 26px 26px 40px 26px; gap: 4px; align-items: center; }
+.prow.off { opacity: .5; }
+.prow input[type=text] { width: 100%; padding: 4px 6px; font-size: 12.5px; }
+.prow .pthumb { width: 28px; height: 28px; display: grid; place-items: center; }
+.prow .pthumb img { max-width: 26px; max-height: 26px; object-fit: contain; }
+.prow .pthumb .dot { width: 18px; height: 18px; border-radius: 50%; }
+.prow button { padding: 3px 0; font-size: 12px; }
+.prow button.dir { font-size: 11px; }
+.plaque-status { margin: 0 0 10px; }
+.plaque-edit { display: flex; flex-direction: column; gap: 8px; background: var(--chip); border: 1px solid var(--accent); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 12px; font-weight: 600; }
+@media (max-width: 860px) { .plaque-view .pflip { width: 32px; height: 32px; font-size: 13px; } .prow { grid-template-columns: 22px 28px minmax(0, 1fr) 34px 30px 30px 44px 30px; } }

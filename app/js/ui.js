@@ -193,6 +193,7 @@
   async function render() {
     const seq = ++renderSeq;
     const stage = $('#stage');
+    if (st.plaque && PM.plaqueUI) { $('#warnings').innerHTML = ''; return PM.plaqueUI.render(); }
     if (st.view === 'flat') {
       await PM.ensureFonts(st.d);
       if (seq !== renderSeq) return;
@@ -301,6 +302,7 @@
   const DRAG = { mark: 'mark', line1: 'line1', line2: 'line2', extra: 'extra', years: 'years', stamp1: 'stamps', stamp2: 'stamps', stamps: 'stamps', maker: 'maker' };
   let drag = null;
   function onStageDown(e) {
+    if (st.plaque) return;
     const svg = $('#stage svg'); if (!svg || st.mode === 'bulk') return;
     if (e.pointerType === 'touch') {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -339,7 +341,8 @@
     const p = svgPt(svg, e);
     if (!drag.moved) { snapshot(true); drag.moved = true; }
     const dx = Math.round(p.x - drag.p0.x), dy = Math.round(p.y - drag.p0.y);
-    for (const [k, x, y] of drag.start) { st.d[k].x = x + dx; st.d[k].y = y + dy; }
+    const sx = pointsLeft() ? -1 : 1;                 // a pennant pointing left is drawn mirrored: drag the other way
+    for (const [k, x, y] of drag.start) { st.d[k].x = x + sx * dx; st.d[k].y = y + dy; }
     queueRender();
   });
   function endPointer(e) {
@@ -604,6 +607,7 @@
     el.addEventListener('dragleave', () => el.classList.remove('drop-on'));
     el.addEventListener('drop', async (e) => {
       e.preventDefault(); e.stopPropagation(); el.classList.remove('drop-on');
+      if (st.plaque) return;
       const slot = typeof slotOrFn === 'function' ? slotOrFn(e) : slotOrFn;
       const path = IMG_SLOT[slot] || slot; if (!path) return;
       try {
@@ -1219,9 +1223,10 @@
     logoToCorner(d, 'br'); d.mark.opacity = mode === 'faint' ? 0.35 : 1;
   }
   // ---------- Schedules and game days ----------
-  async function loadSchedule(team, d = st.d) {
+  // season: an ESPN season year (blank = the current one); see PM.sources.espnSchedule
+  async function loadSchedule(team, d = st.d, season = '') {
     toast(`Getting the ${team.name} schedule from ESPN…`, 8000);
-    const r = await PM.sources.espnSchedule(team);
+    const r = await PM.sources.espnSchedule(team, season);
     d.sched.text = r.lines.join('\n'); d.sched.logos = {};
     const names = Object.keys(r.logos);
     for (let i = 0; i < names.length; i += 6) {                     // a few logos at a time
@@ -1230,6 +1235,33 @@
     if (r.season) d.line1.text = `${r.season} Schedule`;
     return r.lines.length;
   }
+  // Seasons ESPN can return for a team's league, newest first: [[season, label]]
+  function espnSeasons(team) {
+    const L = team && PM.sources.ESPN.find((l) => l.id === team.leagueId); if (!L) return [];
+    const now = new Date(), y = now.getFullYear(), mo = now.getMonth();
+    const cross = PM.sources.espnSeasonLabel(L, 2000) !== '2000';
+    const cur = cross ? (mo >= 6 ? y + 1 : y) : L.sport === 'football' && mo < 2 ? y - 1 : y;
+    // How far back ESPN's schedule data goes (checked by hand; older seasons come back empty).
+    const first = { cbb: 2002, cfb: 2000, nfl: 1995, nba: 1995 }[L.id] || 2002;
+    return Array.from({ length: Math.max(1, cur - first + 1) }, (_, i) => cur - i).map((v) => [v, PM.sources.espnSeasonLabel(L, v)]);
+  }
+  // An uploaded logo, shrunk to a small square-ish PNG like the ones loaded from ESPN.
+  const smallImage = (file) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onerror = rej;
+    r.onload = () => {
+      const img = new Image();
+      img.onerror = rej;
+      img.onload = () => {
+        const w0 = img.naturalWidth || 128, h0 = img.naturalHeight || 128, k = Math.min(1, 128 / Math.max(w0, h0));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/png'));
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
   // Turn one game into a game-day poster (keeps the team, colors, photo and schedule).
   function makeGameDay(g) {
     const d = PM.setTemplate(clone(st.d), 'posterGameDay');
@@ -1244,27 +1276,147 @@
     const sel = h('select', {}, games.map((g, i) => h('option', { value: i }, `${g.date}  ${g.ha === '@' ? '@' : 'vs'} ${g.opp}${g.time ? '  ' + g.time : ''}`)));
     return row('Game-day poster', h('div', { class: 'col' }, sel, h('button', { class: 'swap', type: 'button', onclick: () => makeGameDay(games[+sel.value]) }, 'Make it')));
   }
+  // The schedule as rows: date, home (vs) or away (@), the opponent's logo and name, time or result.
+  // Every edit is written back to the poster's schedule text (sched.text), which the poster draws.
   function schedRows() {
-    const ics = h('input', { type: 'file', accept: '.ics,text/calendar', hidden: true });
-    ics.addEventListener('change', async () => {
-      const f = ics.files[0]; if (!f) return;
-      const lines = PM.sources.icsSchedule(await f.text(), st.lastTeam ? st.lastTeam.name : st.d.line2.text);
-      ics.value = '';
-      if (!lines.length) { toast('No games found in that calendar file', 3500); return; }
-      change('sched.text', lines.join('\n')); buildPanel(); toast(`${lines.length} games imported`, 2600);
-    });
-    const ta = h('textarea', { rows: 9, value: st.d.sched.text || '', placeholder: 'One game per line, e.g.\nFri Sep 5 | vs | Central | 7:00 PM\nSep 12 @ North 7pm\n(or paste rows copied from a schedule table)' });
+    const SC = PM.schedule, games = SC.games(st.d.sched.text), t = st.lastTeam;
+    const logos = () => st.d.sched.logos || {};
+    const year = () => SC.seasonYear(st.d.line1.text, games);
+    const commit = (rebuild) => { change('sched.text', SC.text(games)); if (rebuild) { buildPanel(); queueRender(); } };
+    const teamName = () => (t && t.name) || (!st.d.line2.useImg && st.d.line2.text) || 'Team';
+    const seasonName = () => String(st.d.line1.text || '').replace(/\s*schedule\s*$/i, '').trim();
+    const fileName = (ext) => `${teamName()} ${seasonName() || 'schedule'}`.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, '').replace(/\s+/g, ' ').trim() + ext;
+
+    // one line per game
+    const list = h('div', { class: 'games' });
+    const paintList = () => {
+      list.innerHTML = '';
+      if (games.length) list.append(h('div', { class: 'game ghead' }, h('span', {}, 'Date'), h('span', {}, 'H/A'), h('span', {}, ''), h('span', {}, 'Opponent'), h('span', {}, 'Time'), h('span', {})));
+      games.forEach((g, i) => {
+        const logoBtn = h('button', { type: 'button', class: 'glogo', title: "Opponent's logo: click to upload one" });
+        const paintLogo = () => { const src = g.opp && logos()[g.opp]; logoBtn.innerHTML = ''; logoBtn.append(src ? h('img', { src, alt: '' }) : h('span', {}, '+')); };
+        const inp = (key, ph, cls) => {
+          const el = h('input', { type: 'text', value: g[key] || '', placeholder: ph, class: cls, 'aria-label': ph });
+          el.addEventListener('input', () => { g[key] = el.value.replace(/\|/g, '/'); commit(false); if (key === 'opp') paintLogo(); });
+          return el;
+        };
+        const ha = h('button', { type: 'button', class: 'ha' + (g.ha === '@' ? ' away' : ''), title: 'Home (vs) or away (@): click to switch' }, g.ha === '@' ? '@' : 'vs');
+        ha.addEventListener('click', () => { g.ha = g.ha === '@' ? 'vs' : '@'; ha.textContent = g.ha; ha.classList.toggle('away', g.ha === '@'); commit(false); });
+        const file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+        logoBtn.addEventListener('click', () => (g.opp ? file.click() : toast('Type the opponent first')));
+        file.addEventListener('change', async () => {
+          const f = file.files[0]; file.value = ''; if (!f) return;
+          try { change('sched.logos', Object.assign({}, logos(), { [g.opp]: await smallImage(f) })); change('sched.showLogos', true); paintLogo(); }
+          catch { toast('Could not read that image'); }
+        });
+        paintLogo();
+        list.append(h('div', { class: 'game' }, inp('date', 'Date', 'gdate'), ha, logoBtn, file, inp('opp', 'Opponent', 'gopp'), inp('time', 'Time / result', 'gtime'),
+          h('button', { type: 'button', class: 'gx', title: 'Remove this game', onclick: () => { snapshot(true); games.splice(i, 1); commit(true); } }, '×')));
+      });
+      if (!games.length) list.append(h('p', { class: 'fine', style: 'margin:0' }, 'No games yet. Add them one by one, load them from ESPN, import a file, or paste the schedule as text below.'));
+    };
+    paintList();
+
+    const addGame = () => {
+      snapshot(true);
+      games.push({ date: SC.nextDate(games, year()), ha: 'vs', opp: '', time: games.length ? games[games.length - 1].time : '7:00 PM' });
+      commit(true);
+      const last = document.querySelector('#panel .games .game:last-child .gopp'); if (last) last.focus();
+    };
+    const findLogos = async () => {
+      if (!games.some((g) => g.opp)) { toast('Add some opponents first'); return; }
+      toast('Looking for opponent logos…', 6000);
+      try {
+        const r = await SC.findLogos(games, { team: t, have: logos(), onProgress: (a, b) => toast(`Looking for opponent logos… ${a} of ${b}`, 6000) });
+        snapshot(true);
+        st.d.sched.logos = Object.assign({}, logos(), r.found); if (Object.keys(r.found).length) st.d.sched.showLogos = true;
+        buildPanel(); queueRender();
+        const n = Object.keys(r.found).length, miss = r.missing;
+        toast(!n && !miss.length ? 'Every opponent already has a logo' : `${n} logo${n === 1 ? '' : 's'} found` +
+          (miss.length ? `; none for ${miss.slice(0, 3).join(', ')}${miss.length > 3 ? ` and ${miss.length - 3} more` : ''} (click + on its line to upload one)` : ''), 6000);
+      } catch (e) { toast('Logo search failed: ' + e.message, 5000); }
+    };
+
+    // files in
+    const pick = (accept, onText) => {
+      const f = h('input', { type: 'file', accept, hidden: true });
+      f.addEventListener('change', async () => { const file = f.files[0]; f.value = ''; if (file) onText(await file.text()); });
+      return f;
+    };
+    const imported = (list2, what) => {
+      if (!list2.length) { toast(`No games found in that ${what}`, 3500); return; }
+      snapshot(true); change('sched.text', SC.text(list2)); buildPanel(); toast(`${list2.length} games imported`, 2600);
+    };
+    const ics = pick('.ics,text/calendar', (txt) => imported(SC.games(PM.sources.icsSchedule(txt, t ? t.name : st.d.line2.text).join('\n')), 'calendar file'));
+    const csv = pick('.csv,text/csv,text/plain', (txt) => imported(SC.fromCSV(txt), 'spreadsheet'));
+
+    // ESPN: the current season or a past one
+    let espnRow = null;
+    if (t && t.espnId) {
+      const seasons = espnSeasons(t);
+      const sel = h('select', { 'aria-label': 'Season' }, h('option', { value: '' }, 'Current season'), seasons.map(([v, l]) => h('option', { value: v, selected: String(st.schedSeason || '') === String(v) }, l)));
+      sel.addEventListener('change', () => { st.schedSeason = sel.value; });
+      espnRow = row('From ESPN', h('div', { class: 'col' }, sel, h('button', { class: 'primary', type: 'button', onclick: async () => {
+        try { snapshot(true); const n = await loadSchedule(t, st.d, sel.value); buildPanel(); queueRender(); toast(`${n} games loaded from ESPN`, 3000); } catch (e) { toast(e.message, 5000); }
+      } }, `Get the ${t.nickname || t.name} schedule`)));
+    }
+
+    // saved schedules (this browser)
+    const lib = SC.library();
+    const libSel = h('select', { 'aria-label': 'Saved schedules' }, h('option', { value: '' }, lib.length ? `Saved schedules (${lib.length})` : 'No saved schedules yet'),
+      lib.map((e) => h('option', { value: e.id }, `${e.team}${e.season ? ' · ' + e.season : ''} · ${SC.games(e.text).length} games`)));
+    const chosen = () => lib.find((e) => e.id === libSel.value);
+    const libRow = row('My schedules', h('div', { class: 'col' }, libSel,
+      h('button', { type: 'button', class: 'swap', onclick: () => {
+        const e = chosen(); if (!e) { toast('Pick a saved schedule first'); return; }
+        snapshot(true); st.d.sched.text = e.text; st.d.sched.logos = e.logos || {}; if (e.seasonLine) st.d.line1.text = e.seasonLine;
+        if (!st.lastTeam && e.teamRef) st.lastTeam = e.teamRef;
+        buildPanel(); queueRender(); toast(`Loaded ${e.team} ${e.season || ''}`.trim(), 2600);
+      } }, 'Load'),
+      h('button', { type: 'button', class: 'swap', onclick: () => {
+        const e = chosen(); if (!e) { toast('Pick a saved schedule first'); return; }
+        if (!confirm(`Delete the saved ${e.team} ${e.season || ''} schedule?`)) return;
+        SC.remove(e.id); buildPanel(); toast('Deleted', 2000);
+      } }, 'Delete')));
+    const saveLib = () => {
+      if (!games.length) { toast('Add some games first'); return; }
+      const ref = t ? { name: t.name, nickname: t.nickname, location: t.location, leagueId: t.leagueId, leagueLabel: t.leagueLabel, espnId: t.espnId, highSchool: t.highSchool, state: t.state, source: t.source } : null;
+      try {
+        const e = SC.save({ team: teamName(), season: seasonName(), seasonLine: st.d.line1.text, text: st.d.sched.text, logos: logos(), teamRef: ref });
+        buildPanel(); toast(`Saved ${e.team}${e.season ? ' ' + e.season : ''} to My schedules${e.noLogos ? ' (without logos: browser storage is full)' : ''}`, 3200);
+      } catch { toast('Could not save: this browser’s storage is full', 4000); }
+    };
+
+    // the same schedule as plain text (paste a whole schedule here)
+    const ta = h('textarea', { rows: 8, value: st.d.sched.text || '', placeholder: 'One game per line, e.g.\nFri Sep 5 | vs | Central | 7:00 PM\nSep 12 @ North 7pm\n(or paste rows copied from a schedule table)' });
     ta.addEventListener('input', () => change('sched.text', ta.value));
+    ta.addEventListener('change', () => { games.splice(0, games.length, ...SC.games(st.d.sched.text)); paintList(); });
     binders.push(() => { if (document.activeElement !== ta) ta.value = st.d.sched.text || ''; });
-    const t = st.lastTeam;
+    const raw = h('details', { class: 'subsec raw', open: !!st.schedRaw }, h('summary', {}, 'Type or paste as text'), ta,
+      h('p', { class: 'fine', style: 'margin:4px 0 0' }, 'Copy a schedule table from any website and paste it here; the rows above update when you click away.'));
+    raw.addEventListener('toggle', () => { st.schedRaw = raw.open; });
+
     return [
+      espnRow,
       h('div', { class: 'btns' },
-        t && t.espnId ? h('button', { class: 'primary', onclick: async () => { try { snapshot(true); const n = await loadSchedule(t); buildPanel(); queueRender(); toast(`${n} games loaded from ESPN`, 3000); } catch (e) { toast(e.message, 5000); } } }, `Get the ${t.nickname || t.name} schedule (ESPN)`) : null,
-        h('button', { onclick: () => ics.click() }, 'Import calendar file (.ics)'), ics),
-      row('Games', ta),
-      h('p', { class: 'fine', style: 'margin:0' }, t && t.espnId ? 'Edit any line. Home games (vs) are shaded.' : 'Pro and major college teams load from ESPN once you pick the team. For high school, youth and minor-league teams, use the calendar file most schedule sites (MaxPreps, team and league sites) offer, or copy the schedule table and paste it here.'),
+        h('button', { type: 'button', onclick: addGame }, '+ Add game'),
+        h('button', { type: 'button', onclick: () => { if (games.length < 2) return; snapshot(true); const s2 = SC.sorted(games, year()); games.splice(0, games.length, ...s2); commit(true); toast('Sorted by date', 1800); } }, 'Sort by date'),
+        h('button', { type: 'button', onclick: findLogos }, 'Find opponent logos'),
+        h('button', { type: 'button', onclick: () => { if (!games.length) return; snapshot(true); games.length = 0; commit(true); toast('Schedule cleared (Undo brings it back)', 3000); } }, 'Clear')),
+      list,
+      raw,
+      h('div', { class: 'btns' },
+        h('button', { type: 'button', onclick: () => ics.click(), title: 'Most schedule sites (MaxPreps, team and league sites) offer a calendar file' }, 'Import calendar (.ics)'), ics,
+        h('button', { type: 'button', onclick: () => csv.click(), title: 'A spreadsheet saved as CSV, with date and opponent columns' }, 'Import spreadsheet (.csv)'), csv),
+      h('div', { class: 'btns' },
+        h('button', { type: 'button', onclick: saveLib }, 'Save to My schedules'),
+        h('button', { type: 'button', disabled: !games.length, onclick: () => PM.out.saveAs(new Blob([SC.toICS(games, { team: teamName(), year: year() })], { type: 'text/calendar' }), fileName('.ics')) }, 'Download calendar (.ics)'),
+        h('button', { type: 'button', disabled: !games.length, onclick: () => PM.out.saveAs(new Blob([SC.toCSV(games)], { type: 'text/csv' }), fileName('.csv')) }, 'Download spreadsheet (.csv)')),
+      libRow,
+      h('p', { class: 'fine', style: 'margin:0' }, t && t.espnId ? 'Pro and major college schedules load from ESPN, this season or past ones. Edit any line; home games (vs) are shaded.'
+        : 'Pro and major college teams load from ESPN once you pick the team. For high school, youth and minor-league teams, add the games here, import the calendar file most schedule sites offer, or paste the schedule as text.'),
       gamePicker(),
-      row('Opponent logos', cCheck('sched.showLogos', 'Show them (when loaded from ESPN)')),
+      row('Opponent logos', cCheck('sched.showLogos', 'Show them')),
       row('Shade home games', cCheck('sched.shade')),
       row('Font', cFont('sched.font')),
       row('Panel', cColor('pst.panel')), row('Shading color', cColor('pst.bandColor')),
@@ -1563,12 +1715,22 @@
   function buildPanel() {
     binders.length = 0;
     const p = $('#panel'); p.innerHTML = '';
+    document.body.classList.toggle('plaque-on', !!st.plaque);
+    if (st.plaque && PM.plaqueUI) {
+      PM.plaqueUI.panel(p);
+      document.querySelectorAll('#productSw button').forEach((b) => b.classList.toggle('on', b.dataset.product === 'plaque'));
+      return;
+    }
     ({ auto: buildAuto, guided: buildGuided, manual: buildManual, bulk: buildBulk })[st.mode](p);
+    if (st.plaqueEdit && PM.plaqueUI) p.prepend(PM.plaqueUI.editBar());
     document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === st.mode));
-    document.querySelectorAll('#productSw button').forEach((b) => b.classList.toggle('on', b.dataset.product === PM.productOf(st.d)));
+    document.querySelectorAll('#productSw button').forEach((b) => b.classList.toggle('on', b.dataset.product === productKey()));
     syncProductUi();
     const fx = $('#fxAged'); if (fx) fx.checked = !!(st.d.fx && st.d.fx.aged);
+    const fl = $('#flipToggle'); if (fl) { fl.checked = !!st.d.flip; fl.closest('label').hidden = PM.productOf(st.d) !== 'pennant'; }
   }
+  // Pennants can point left (hang from the right); banners and posters can't.
+  const pointsLeft = () => !!st.d.flip && PM.productOf(st.d) === 'pennant';
   // Posters are paper: no felt or aged-felt views, no felt cut files, no bead charts.
   function syncProductUi() {
     const p = isP();
@@ -1583,8 +1745,31 @@
     }
     if ($('#exFormat') && $('#exFormat').value && ['printpdf', 'tiled', 'cut'].includes($('#exFormat').value)) syncExportUi();
   }
+  // What the product bar shows as chosen: schedule and game-day posters have their own button.
+  const productKey = () => (isSched() || isGame() ? 'schedule' : PM.productOf(st.d));
   function setProduct(prod) {
-    if (PM.productOf(st.d) === prod) return;
+    if (prod === 'plaque') { if (PM.plaqueUI) PM.plaqueUI.open(); return; }
+    if (st.plaque) {                                   // leaving the plaque for the editor
+      st.plaque = false;
+      if (productKey() === prod) { buildPanel(); queueRender(); return; }
+    }
+    if (productKey() === prod) return;
+    if (prod === 'schedule') {
+      let d = PM.auto.toProduct(clone(st.d), 'poster', { tpl: 'posterSchedule', team: st.lastTeam, banner: bannerOpts(), poster: posterOpts() });
+      if (d.template !== 'posterSchedule') { d = PM.setTemplate(d, 'posterSchedule'); PM.auto.layoutText(d); }
+      PM.auto.posterText(d, st.lastTeam, posterOpts());
+      replaceDesign(d);
+      const t = st.lastTeam;
+      if (t && t.espnId && !PM.parseSchedule(d.sched.text).length) {
+        loadSchedule(t, d).then((n) => { if (st.d === d) { buildPanel(); queueRender(); } toast(`${n} games loaded from ESPN`, 3000); }).catch((e) => toast(e.message, 5000));
+      } else toast('Schedule poster: pick a team, then load, import or type the games', 3800);
+      return;
+    }
+    if (prod === 'poster' && isP() && PM.productOf(st.d) === 'poster') {      // schedule / game day -> photo poster
+      const d = PM.setTemplate(clone(st.d), 'posterFrame'); PM.auto.layoutText(d); PM.auto.posterText(d, st.lastTeam, posterOpts());
+      replaceDesign(d); toast('Poster: add a photo and a name in Automatic, or click any part to edit it', 3800);
+      return;
+    }
     const d = PM.auto.toProduct(clone(st.d), prod, { tpl: prod === 'banner' ? st.autoTplB : prod === 'card' && st.lastTeam && PM.auto.templateFor(st.lastTeam) === 'hoops' ? 'cardParquet' : null, team: st.lastTeam, banner: bannerOpts(), poster: posterOpts() });
     replaceDesign(d);
     toast(prod === 'card' ? "Card: add a photo, name and position in Automatic. Wood Grain '87 to start; more styles under Style" : prod === 'poster' ? 'Poster: add a photo and a name in Automatic, or click any part to edit it' : prod === 'banner' ? 'Championship banner: add the title and years in Automatic, or click any part to edit it' : 'Back to the pennant', 3800);
@@ -1700,6 +1885,9 @@
     syncExportUi();
   }
 
+  // Helpers the plaque builder (plaque-ui.js) shares with the editor.
+  PM.uiKit = { st, h, row, clone, toast, teamSearch, buildPanel, queueRender, render, replaceDesign, setMode };
+
   // ---------- boot ----------
   function boot() {
     PM.loadFontsCSS();
@@ -1716,6 +1904,7 @@
     $('#viewSeg [data-view="flat"]').classList.add('on');
     $('#phToggle').addEventListener('change', (e) => { st.ph = e.target.checked; render(); });
     $('#fxAged').addEventListener('change', (e) => { snapshot(true); st.d.fx = Object.assign({}, st.d.fx, { aged: e.target.checked }); st.agedImg = null; queueRender(); });
+    $('#flipToggle').addEventListener('change', (e) => { snapshot(true); st.d.flip = e.target.checked; st.agedImg = null; queueRender(); });
     $('#stage').addEventListener('pointerdown', onStageDown);
     // phones: the pinned preview sits just under the (wrapping) header
     const topEl = $('.top'), setTop = () => document.documentElement.style.setProperty('--top-h', Math.round(topEl.getBoundingClientRect().height) + 'px');
@@ -1757,7 +1946,7 @@
       if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
       const k = e.key.toLowerCase();
       // Free Transform: Ctrl+T (the desktop app; browsers keep Ctrl+T for a new tab) or plain T
-      if (k === 't' && !e.altKey && !e.shiftKey) { e.preventDefault(); setXf(!st.xf); return; }
+      if (k === 't' && !e.altKey && !e.shiftKey && !st.plaque) { e.preventDefault(); setXf(!st.xf); return; }
       if (st.xf && (k === 'escape' || k === 'enter')) { e.preventDefault(); setXf(false); return; }
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }

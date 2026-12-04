@@ -38,6 +38,8 @@ High schools aren't in the team databases. The team search and the logo **Find**
 
 Flat vector (SVG, fonts embedded), flat PNG, felt mockup PNG (beige wall or transparent), bead / cross-stitch chart. The preview has two styles, Flat and Felt; Effects (Aged for now) layer over either and ride along in image exports.
 
+**Point left** (next to Aged) turns a pennant around so it hangs from the right and points left, for a pair facing each other. The felt, spine, drape and wear are mirrored; the logos, lettering and stamps move to their mirrored spots but still read the right way round. Dragging parts works as usual.
+
 ## Championship banners
 
 The **Pennant | Banner** switch at the top turns the app into a championship banner maker. Banners use the same
@@ -116,8 +118,29 @@ Print sizes: trading card (2.5 x 3.5 in), jumbo (5 x 7 in) and display (7.5 x 10
 
 Two more poster styles:
 
-- **Schedule Poster:** team color, the logo and team name up top, a season line, and every game on a paper panel (date, VS or @, opponent with their logo, time), with home games shaded. One column for short seasons, up to three for 80+ games. Picking a pro or major college team loads its season from ESPN's public schedule feed with opponent logos. Any other team: **Import calendar file (.ics)** (the export most schedule sites offer) or paste the schedule, one game per line: `Fri Sep 5 | vs | Central | 7:00 PM`, `Sep 12 @ North 7pm`, or rows copied from a schedule table. A score after the opponent (`W 21-14`) shows in the right-hand column.
+- **Schedule Poster:** team color, the logo and team name up top, a season line, and every game on a paper panel (date, VS or @, opponent with their logo, time), with home games shaded. One column for short seasons, up to three for 80+ games. The games come from the **Schedule** switch (below).
 - **Game Day Poster:** a big photo, GAME DAY, your logo VS (or @) theirs on matching discs, the date and time, and the place. Pick any game from a loaded schedule to fill it in, or type the opponent and use Find for their logo.
+
+## Schedules
+
+The **Schedule** switch opens a schedule poster with a game editor. Load a team's schedule or build one:
+
+- **From ESPN:** pick a pro or major college team and its current season loads with opponent logos. The season menu goes back as far as ESPN has schedules (NFL and NBA from 1995, college football from 2000, college basketball from 2002-03, other leagues from 2002). A past season shows each result (`W 99-46`, `L 75-79`, `Canceled`) instead of the start time.
+- **By hand:** one line per game: date, VS / @ (click to switch), the opponent's logo (click + to upload one), opponent, and time or result. **+ Add game** picks the next week's date, **Sort by date** puts them in order, and **Find opponent logos** looks each opponent up (ESPN for the same league, the high school directory, then Wikipedia).
+- **From a file:** **Import calendar (.ics)** (MaxPreps, team and league sites offer one) or **Import spreadsheet (.csv)** with date and opponent columns (home/away and time or result are optional).
+- **As text:** paste a schedule, one game per line: `Fri Sep 5 | vs | Central | 7:00 PM`, `Sep 12 @ North 7pm`, `9/19 South Tigers 7:30 PM`, or rows copied from a schedule table. A score after the opponent (`W 21-14`) goes in the time column.
+
+**Save to My schedules** keeps a schedule (with its logos) in this browser, one per team and season; pick it from **My schedules** to load it into any schedule poster again. **Download calendar (.ics)** gives a file phones and calendar apps can import (timed games as 3-hour events, others all day with the result in the notes), and **Download spreadsheet (.csv)** a table to edit and import again.
+
+## Conference plaques
+
+The **Plaque** switch puts every school's pennant from one conference season on one board, like a wall plaque.
+
+1. **Find a conference season:** type the conference (`Big East`, `ACC`, `Pac-10`…), the season (`1988-89`, `88-89` and `19 8889` all work) and the sport, then **Find the schools**. The schools come from Wikipedia's standings for that season, in standings order; each pennant is built from ESPN or the school's Wikipedia page, with the logo and team name from that season when a logo history is known ("Syracuse Orangemen", "St. John's Redmen"). The conference logo from that season goes on both sides of the brass nameplate.
+2. **Schools:** check the list. Add a school (search, or several by name), remove, reorder, or **Edit** one in the full editor and click **Done** to put it back.
+3. **Direction:** every pennant hangs left-aligned pointing right, or right-aligned pointing left. Click the arrow box at a pennant's spine on the preview (or its ▶ / ◀ button in the list) to turn it around. **Face in**, **Face out**, **All point right**, **All point left** and **Alternate rows** set them all at once.
+4. **The plaque:** title lines, lettering, the brass plate and logos, the board (walnut, felt in a wood frame, a wall, white or see-through), felt or flat pennants (aged optional), columns, order, length, overlap, which pennant sits in front, and the board's shape.
+5. **Download:** the plaque as PNG (best quality) or JPEG (a tenth of the size), 2400 to 4800 px wide, or a ZIP with the plaque, every pennant on its own (pointing its way) and the plaque file. **Save plaque** / **Open plaque** keep it as a file; the current plaque also stays in the browser.
 
 ## High school directory
 

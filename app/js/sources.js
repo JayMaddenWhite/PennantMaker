@@ -97,12 +97,14 @@ window.PM = window.PM || {};
 
   // ---------- Schedules ----------
   // A team's season from ESPN's public schedule feed: one line per game plus each opponent's logo.
-  S.espnSchedule = async (team) => {
+  // season: the year a past season ends in, as ESPN numbers them (2024 = the 2023–24 basketball season); blank = current.
+  S.espnSeasonLabel = (L, y) => (/basketball|hockey/.test(L.sport) || (L.sport === 'soccer' && L.league !== 'usa.1') ? `${y - 1}–${String(y).slice(2)}` : String(y));
+  S.espnSchedule = async (team, season) => {
     const L = team && S.ESPN.find((l) => l.id === team.leagueId);
     if (!L || !team.espnId) throw new Error('Schedules load for ESPN teams (pro leagues and major colleges). For others, import a calendar file or paste the schedule.');
-    const base = `https://site.api.espn.com/apis/site/v2/sports/${L.sport}/${L.league}/teams/${team.espnId}/schedule`;
+    const base = `https://site.api.espn.com/apis/site/v2/sports/${L.sport}/${L.league}/teams/${team.espnId}/schedule` + (season ? '?season=' + season : '');
     let j = await S.json(base);
-    if (L.sport === 'football') { try { const r = await S.json(base + '?seasontype=2'); if ((r.events || []).length) j = r; } catch {} }
+    if (L.sport === 'football') { try { const r = await S.json(base + (season ? '&' : '?') + 'seasontype=2'); if ((r.events || []).length) j = r; } catch {} }
     const lines = [], logos = {};
     for (const e of j.events || []) {
       const c = e.competitions && e.competitions[0]; if (!c) continue;
@@ -110,14 +112,20 @@ window.PM = window.PM || {};
       if (!us || !them) continue;
       const dt = new Date(e.date);
       const date = dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
-      const time = e.timeValid === false ? 'TBA' : dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      let time = e.timeValid === false ? 'TBA' : dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      // a past season shows how each game ended ("W 99-46") instead of the tip-off time
+      const score = (x) => (x.score && typeof x.score === 'object' ? x.score.displayValue : x.score);
+      if (season && c.status && c.status.type && c.status.type.completed && score(us) != null && score(them) != null)
+        time = `${us.winner ? 'W' : them.winner ? 'L' : 'T'} ${score(us)}-${score(them)}`;
+      else if (c.status && c.status.type && /CANCEL|POSTPON|FORFEIT|SUSPEND/.test(c.status.type.name || '')) time = c.status.type.shortDetail || c.status.type.description || time;
       const opp = them.team.shortDisplayName || them.team.displayName || them.team.name;
       const logo = (them.team.logos && them.team.logos[0] && them.team.logos[0].href) || them.team.logo;
       if (logo) logos[opp] = logo;
       lines.push(`${date} | ${us.homeAway === 'home' ? 'vs' : '@'} | ${opp} | ${time}`);
     }
-    if (!lines.length) throw new Error('ESPN has no games listed for this team yet.');
-    return { lines, logos, season: (j.season && j.season.displayName) || '' };
+    if (!lines.length) throw new Error(season ? `ESPN has no games listed for this team in ${S.espnSeasonLabel(L, season)}.` : 'ESPN has no games listed for this team yet.');
+    // ESPN's season field always names the current season, even for a past one
+    return { lines, logos, season: season ? S.espnSeasonLabel(L, season) : String((j.season && j.season.displayName) || '').replace(/^(\d{4})-(\d{2})$/, '$1–$2') };
   };
   // Small logo (ESPN can resize its own) as a data URL, so a whole season of logos stays light.
   S.smallLogo = async (url) => {
@@ -147,7 +155,9 @@ window.PM = window.PM || {};
       else if (name && s.toLowerCase().includes(name)) opp = s.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').replace(/^[\s\-–:]+|[\s\-–:]+$/g, '');
       opp = opp.replace(/\s*[-–(].*$/, '').trim() || s;
       const date = w.dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
-      const time = w.allDay ? 'TBA' : w.dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+      const desc = field(b, 'DESCRIPTION');
+      const result = desc.length < 40 && /^([WLT]\s*,?\s*\d+\s*[-–]\s*\d+|TBA|TBD|postponed|ppd|canceled|cancelled|final)/i.test(desc) ? desc : '';
+      const time = w.allDay ? result || 'TBA' : w.dt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
       return { t: w.dt.getTime(), line: `${date} | ${ha} | ${opp} | ${time}` };
     }).filter(Boolean).sort((a, b) => a.t - b.t).map((x) => x.line);
   };
@@ -272,6 +282,7 @@ window.PM = window.PM || {};
     } catch (e) { if (/busy/.test(e.message)) throw e; }
     return S.json(url);
   };
+  S.wiki = (params) => wj(WP + params);     // any Wikipedia API call ("action=...&...")
   // ---------- Non-sports: companies, nonprofits, media, restaurants, malls ----------
   // From Wikidata: the organization's free Commons logo (P154) and official website (P856). People are left out.
   // Personal use only: a pennant with someone else's brand can't be sold.

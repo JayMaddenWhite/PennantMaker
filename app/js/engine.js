@@ -523,6 +523,8 @@ window.PM = window.PM || {};
   // One game per line. Accepts "date | vs | opponent | time", tab-separated rows copied from a schedule
   // table, or plain lines like "Sep 5 vs Central 7:00 PM" / "9/12 @ North 7pm".
   const DATE_RE = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?(?:[a-z]{3,9}\.?\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{4}-\d{2}-\d{2})/i;
+  // a date at the start of a line, with a real month name (so "Central 7:00 PM" isn't read as a date)
+  const LEAD_DATE_RE = /^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:,?\s+\d{4})?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{4}-\d{2}-\d{2})(?=\s)/i;
   const TIME_RE = /^(?:\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?|[ap])?|tba|tbd|noon|[wlt]\s*,?\s*\d+\s*[-–]\s*\d+.*)$/i;
   const haOf = (s) => (/^(@|at|away|a|road)$/i.test(String(s || '').trim()) ? '@' : 'vs');
   const stripHa = (s) => String(s || '').replace(/^\s*(vs\.?|v\.?|@|at)\s+/i, '').trim();
@@ -542,13 +544,21 @@ window.PM = window.PM || {};
       if (/^(@|at|away)$/i.test(p.find((x) => /^(@|at|away|home|vs\.?)$/i.test(x)) || '')) ha = '@';
     } else {
       const m = line.match(/^(.*?\d[\d\/,\s]*?)\s+(vs\.?|v\.?|@|at)\s+(.+?)(?:\s+(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}|tba|tbd|noon))?$/i);
+      const d = !m && line.match(LEAD_DATE_RE);
       if (m) { date = m[1].trim(); ha = haOf(m[2].replace('.', '')); opp = m[3]; time = m[4] || ''; }
-      else opp = line;
+      else if (d) {                                   // "9/19 South Tigers 7:30 PM": date, opponent, maybe a time
+        date = d[0].trim(); opp = line.slice(d[0].length).trim();
+        const t = opp.match(/\s+(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?|\d{1,2}:\d{2}|tba|tbd|noon)$/i);
+        if (t) { time = t[1]; opp = opp.slice(0, t.index).trim(); }
+        if (/^\s*(@|at)\s/i.test(opp)) ha = '@';
+      } else opp = line;
     }
     opp = stripHa(opp);
     // a final score typed after the opponent ("Eastside W 21-14") becomes the right-hand column
     const res = opp.match(/\s+([WLT]\s*,?\s*\d+\s*[-–]\s*\d+.*)$/i);
     if (res && !time) { time = res[1]; opp = opp.slice(0, res.index).trim(); }
+    const tm = time.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m?\.?$/i);   // "7pm" -> "7:00 PM"
+    if (tm) time = `${+tm[1]}:${tm[2] || '00'} ${tm[3]}m`;
     return { date: date.replace(/,(?=\s*[a-z])/i, ''), ha, opp, time: time.toUpperCase().replace(/\s+/g, ' '), home: ha === 'vs' };
   });
   // the table on a schedule poster
@@ -1411,6 +1421,33 @@ window.PM = window.PM || {};
     return out + `</g>`;
   }
 
+  // ---------- Pointing left ----------
+  // A copy of the design with every logo and lettering line moved to its mirror-image spot (x -> W - x).
+  // Lines are re-centred on their measured middle so left- or right-aligned lettering lands in the same place
+  // on the mirrored felt; a tilt follows the mirrored taper. Images and text are not themselves reversed.
+  PM.mirrorParts = (d) => {
+    const t = PM.TEMPLATES[d.template] || PM.TEMPLATES.classic, W = t.W;
+    const m = Object.assign({}, d);
+    const line = (l) => {
+      if (!l) return l;
+      let cx = l.x;
+      if (PM.lineUsesImg(l)) cx = PM.lineImgBox(l).cx;
+      else if (l.align === 'start' || l.align === 'end') {
+        const w = l.show && l.text ? PM.measure(l, PM.fitSize(l)) : 0;
+        cx = l.align === 'start' ? l.x + w / 2 : l.x - w / 2;
+      }
+      return Object.assign({}, l, { x: +(W - cx).toFixed(1), align: 'middle', rotate: l.rotate ? -l.rotate : l.rotate });
+    };
+    for (const k of ['line1', 'line2', 'extra', 'years']) m[k] = line(d[k]);
+    for (const k of ['mark', 'maker']) if (d[k]) m[k] = Object.assign({}, d[k], { x: W - d[k].x });
+    if (d.stamps) {
+      const S = d.stamps, shown = S.items.filter((it) => it.show && it.src);
+      const span = shown.reduce((a, it) => a + it.size, 0) + Math.max(0, shown.length - 1) * S.gap;
+      m.stamps = Object.assign({}, S, { x: W - (S.x + span) });
+    }
+    return m;
+  };
+
   // ---------- Main render ----------
   // opts: { layer: 'all'|'base'|'applique', parts: [...], tieStyle: 'chevron'|'loops', placeholders, fontCss, bg }
   // parts (felt mockup draws each separately): ties, field, stripes, spine, stitch, applique
@@ -1455,8 +1492,13 @@ window.PM = window.PM || {};
       }
     }
 
+    // Pointing left (d.flip, pennants only): the felt is mirrored, the logos and lettering move to their mirrored spots but still read normally
+    const flip = !!d.flip && !t.banner && !t.poster;
+    if (flip && s) s = `<g transform="translate(${t.W} 0) scale(-1 1)">${s}</g>`;
     if (has('applique')) {
       const ph = !!opts.placeholders;
+      const d0 = d;
+      d = flip ? PM.mirrorParts(d0) : d0; // eslint-disable-line no-param-reassign
       // League / conference stamps
       // Free Transform stretch (sx / sy, 1 = none): logos and wordmark images scale around their centre
       const stretch = (o, svg, cx, cy) => {
@@ -1487,6 +1529,7 @@ window.PM = window.PM || {};
         maker: () => (d.maker.show ? stretch(d.maker, imagePart('maker', d.maker.src, d.maker.x, d.maker.y, d.maker.size, d.maker.ko, null, ph, 'MAKER'), d.maker.x, d.maker.y) : ''),
       };
       for (const k of PM.stackOf(d)) s += part[k]();
+      d = d0; // eslint-disable-line no-param-reassign
     }
 
     const W = t.W, H = t.H;

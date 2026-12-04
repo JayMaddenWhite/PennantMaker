@@ -131,7 +131,14 @@ window.PM = window.PM || {};
   // ---------- Aged vintage: a pennant that spent 40 years on a bedroom wall ----------
   // Sun-faded, slightly yellowed felt, a few stains and creases, dust, frayed edges and tack holes.
   // Random but stable per design (seeded from the name), so re-exports look the same.
+  // Aging is laid out for a right-pointing pennant (fraying along the taper, holes by the spine):
+  // a left-pointing one is mirrored, aged and mirrored back.
+  function mirrored(src) { const c = canvas(src.width, src.height), x = c.getContext('2d'); x.translate(src.width, 0); x.scale(-1, 1); x.drawImage(src, 0, 0); return c; }
   function ageFelt(src, d, k, t) {
+    if (d.flip && !t.banner && !t.poster) return mirrored(ageRight(mirrored(src), d, k, t));
+    return ageRight(src, d, k, t);
+  }
+  function ageRight(src, d, k, t) {
     const w = src.width, h = src.height;
     let seed = [...(d.name || 'pennant')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 7) || 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -223,7 +230,7 @@ window.PM = window.PM || {};
     // Spine binding is folded over the edge: round it with a cross-wise light gradient
     {
       const sp = spine.getContext('2d'), x0 = t.spineX * k, x1 = (t.spineX + d.spine.outerW + d.spine.innerW) * k;
-      const g = t.banner ? sp.createLinearGradient(0, t.T * k, 0, (t.T + d.spine.outerW + d.spine.innerW) * k) : sp.createLinearGradient(x0, 0, x1, 0);
+      const g = t.banner ? sp.createLinearGradient(0, t.T * k, 0, (t.T + d.spine.outerW + d.spine.innerW) * k) : (d.flip ? sp.createLinearGradient(inner - x0, 0, inner - x1, 0) : sp.createLinearGradient(x0, 0, x1, 0));
       g.addColorStop(0, 'rgba(0,0,0,0.26)'); g.addColorStop(0.18, 'rgba(255,255,255,0.10)'); g.addColorStop(0.45, 'rgba(255,255,255,0.04)');
       g.addColorStop(0.62, 'rgba(0,0,0,0.10)'); g.addColorStop(0.7, 'rgba(255,255,255,0.06)'); g.addColorStop(1, 'rgba(0,0,0,0.18)');
       sp.save(); sp.globalCompositeOperation = 'source-atop'; sp.fillStyle = g; sp.fillRect(0, 0, inner, ih); sp.restore();
@@ -254,7 +261,7 @@ window.PM = window.PM || {};
     const H = Math.round(ih + pad * 2);
     const warped = canvas(width, H), w = warped.getContext('2d');
     const amp = ih * 0.011 * wave, f1 = (Math.PI * 2) / (inner * 0.62), f2 = (Math.PI * 2) / (inner * 0.23);
-    const dyAt = (x) => { const u = x / inner; return (Math.sin(x * f1 + 0.7) * 1 + Math.sin(x * f2 + 2.1) * 0.35) * amp * (0.25 + u) + u * u * ih * 0.012 * wave; };
+    const dyAt = (x) => { const u = d.flip && !t.banner ? 1 - x / inner : x / inner; return (Math.sin(x * f1 + 0.7) * 1 + Math.sin(x * f2 + 2.1) * 0.35) * amp * (0.25 + u) + u * u * ih * 0.012 * wave; };
     const strip = 2;
     const bAmp = inner * 0.007 * wave, g1 = (Math.PI * 2) / (ih * 0.55), g2f = (Math.PI * 2) / (ih * 0.19);
     const dxAt = (y) => { const v = y / ih; return (Math.sin(y * g1 + 0.4) + Math.sin(y * g2f + 1.3) * 0.35) * bAmp * (0.1 + v); };
