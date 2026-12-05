@@ -21,6 +21,11 @@ Both need internet access for fonts and logo lookups.
 - **Manual:** every setting for every part. Click a part on the pennant to jump to it, and drag logos and text to move them.
 - **Bulk:** a CSV (download the template from the Bulk tab) plus optional logo files. Produces a ZIP with flat PNGs, SVGs, felt PNGs, aged PNGs, the saved designs and a contact sheet.
 
+**Use logo colors.** Upload a logo and its colors show as chips beside it, with a **Use logo colors** button that
+recolors every part from them (primary, secondary and a third color; Undo goes back, and locked colors are kept).
+It is under the logo in Manual (Primary mark) and in Team colors. In Automatic's "Or use your own team" card the
+colors fill in from the logo as soon as it is uploaded, unless you have already picked colors by hand.
+
 ## Fonts
 
 233 font styles from 161 Google Fonts families, grouped in the picker (Condensed & gothic, Sans, Block & athletic,

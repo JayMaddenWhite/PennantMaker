@@ -487,6 +487,44 @@
     logoSw.get(src).then((cs) => then(cs));
     return [];
   }
+  // The logo's team palette (primary, secondary, tertiary from its own colors), kept per logo.
+  const logoPals = new Map();
+  const logoPal = (src) => {
+    if (!src) return Promise.resolve(null);
+    if (!logoPals.has(src)) logoPals.set(src, PM.colors.logoPalette(src).catch(() => null));
+    return logoPals.get(src);
+  };
+  // One click: recolor every part from the primary logo's colors (locked colors stay; Undo goes back).
+  async function useLogoColors() {
+    const src = st.d.mark && st.d.mark.src;
+    if (!src) { toast('Add a logo first'); return; }
+    const lp = await logoPal(src);
+    if (!lp) { toast('Could not read colors from that logo', 3000); return; }
+    const d = clone(st.d);
+    const pal = PM.colors.fixPalette({ primary: lp.primary, secondary: lp.secondary, tertiary: lp.tertiary, field: d.field.color }, lp.colors);
+    PM.colors.applyPalette(d, pal, d.wordStyle);
+    PM.auto.layoutText(d); replaceDesign(d);
+    const locked = Object.keys(st.colorLocks || {});
+    toast(`Logo colors applied to every part${locked.length ? ` (your locked ${locked.join(', ')} kept)` : ''}. Undo goes back.`, 3400);
+  }
+  // The logo's colors as chips, with a button that uses them. getSrc: the logo now; onUse(palette).
+  function logoPalRow(getSrc, onUse, label = 'Use logo colors') {
+    const box = h('div', { class: 'logo-pal', hidden: true });
+    let shown = null;
+    const paint = async () => {
+      const src = getSrc();
+      if (src === shown) return;
+      shown = src; box.hidden = !src; box.replaceChildren();
+      if (!src) return;
+      const lp = await logoPal(src);
+      if (shown !== src) return;
+      if (!lp) { box.append(h('span', { class: 'fine' }, 'No colors found in this logo')); return; }
+      const names = ['Primary', 'Secondary', 'Third'];
+      box.append(...lp.colors.map((c, i) => h('span', { class: 'chip', style: `background:${c}`, title: `${names[i] || 'Also in the logo'}: ${c}` })),
+        h('button', { type: 'button', class: 'primary', title: "Set the team colors from this logo's colors", onclick: () => onUse(lp) }, label));
+    };
+    return { box, paint };
+  }
   function cRange(path, min, max, step = 1) {
     const r = h('input', { type: 'range', min, max, step, value: get(path) });
     const n = h('input', { type: 'number', min, max, step, value: get(path) });
@@ -685,13 +723,16 @@
       ' · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); PM.sources.openExternal(PM.sources.sportsLogosUrl(fIn.value)); } }, 'SportsLogos.net ↗'),
       ' then right-click the logo, choose Copy image address, and paste it under Link.'));
     binders.push(paint);
+    // the primary logo: show its colors with a button that recolors the design from them
+    const pal = path === 'mark.src' ? logoPalRow(() => get(path), () => useLogoColors()) : null;
+    if (pal) { pal.paint(); binders.push(pal.paint); }
     return h('div', {},
       h('div', { class: 'img-slot' }, thumb, h('div', { class: 'btns' },
         h('button', { onclick: () => file.click() }, 'Upload'),
         h('button', { onclick: () => { urlRow.hidden = !urlRow.hidden; } }, 'Link'),
         h('button', { onclick: () => { finder.hidden = !finder.hidden; fIn.focus(); } }, 'Find'),
-        h('button', { onclick: () => { change(path, null); paint(); } }, 'Clear')), file),
-      urlRow, finder);
+        h('button', { onclick: () => { change(path, null); paint(); if (pal) pal.paint(); } }, 'Clear')), file),
+      pal ? pal.box : null, urlRow, finder);
   }
 
   // ---------- sections (each = one editable part) ----------
@@ -748,7 +789,8 @@
         row('Wordmark style', cSelect('wordStyle', Object.entries(PM.colors.STYLES).map(([k, v]) => [k, v.label]))),
         h('div', { class: 'btns' },
           h('button', { class: 'primary', onclick: () => { const d = clone(st.d); PM.colors.applyPalette(d, d.palette, d.wordStyle); PM.auto.layoutText(d); replaceDesign(d); toast('Colors applied to all parts'); } }, 'Apply to all parts'),
-          h('button', { onclick: () => { const d = clone(st.d); PM.auto.swapColors(d); replaceDesign(d); } }, 'Swap primary / secondary')),
+          h('button', { onclick: () => { const d = clone(st.d); PM.auto.swapColors(d); replaceDesign(d); } }, 'Swap primary / secondary'),
+          h('button', { onclick: useLogoColors, title: "Take the primary, secondary and third colors from the logo" }, 'Use logo colors')),
       ],
     },
     field: {
@@ -1519,24 +1561,56 @@
         h('button', { onclick: () => setMode('manual') }, 'Fine-tune manually'))));
       return;
     }
-    const own = { name: '', l1: '', l2: '', p: '#7d2230', s: '#cdb27f', t: '', logo: null };
-    const colorIn = (k) => { const i = h('input', { type: 'color', value: own[k] || '#000000' }); i.addEventListener('input', () => { own[k] = i.value; }); return i; };
+    // picked: the colors were chosen by hand (a new logo then leaves them alone until Use logo colors is clicked)
+    const own = { name: '', l1: '', l2: '', p: '#7d2230', s: '#cdb27f', t: '', logo: null, linkUrl: '', linkSrc: null, picked: false };
+    const colorIn = (k) => { const i = h('input', { type: 'color', value: own[k] || '#000000' }); i.addEventListener('input', () => { own[k] = i.value; own.picked = true; }); return i; };
+    const cP = colorIn('p'), cS = colorIn('s'), cT = colorIn('t');
     const logoIn = h('input', { type: 'file', accept: 'image/*' });
-    logoIn.addEventListener('change', () => { const f = logoIn.files[0]; if (!f) return; const r = new FileReader(); r.onload = async () => { own.logo = await PM.sources.trim(r.result); }; r.readAsDataURL(f); });
     const logoUrl = h('input', { type: 'url', placeholder: 'Paste image link (e.g. from MaxPreps)' });
     const l1 = h('input', { type: 'text', placeholder: 'Line 1 (small): e.g. Seattle' });
     const l2 = h('input', { type: 'text', placeholder: 'Line 2 (big): e.g. Seahawks' });
     const tChk = h('input', { type: 'checkbox' });
+    tChk.addEventListener('change', () => { own.picked = true; });
+    const ownThumb = h('div', { class: 'thumb', hidden: true });
+    const ownSrc = () => own.logo || (logoUrl.value.trim() && own.linkUrl === logoUrl.value.trim() ? own.linkSrc : null);
+    const fillColors = (lp, auto) => {
+      // a one-color logo: a secondary that shows next to it (the pennant needs two)
+      const second = lp.secondary || PM.colors.fixPalette({ primary: lp.primary }, lp.colors).secondary;
+      cP.value = own.p = lp.primary; cS.value = own.s = second;
+      tChk.checked = !!lp.tertiary; if (lp.tertiary) cT.value = own.t = lp.tertiary;
+      own.picked = false;
+      toast(!lp.secondary ? `This logo has one color: secondary set to ${second}, change it if you like`
+        : auto ? 'Colors taken from the logo (change any of them, or press Generate)' : 'Colors taken from the logo', 3600);
+    };
+    const ownPal = logoPalRow(ownSrc, (lp) => fillColors(lp, false));
+    // a new logo: show it with its colors, and fill the colors in unless they were picked by hand
+    const logoChanged = async () => {
+      const src = ownSrc();
+      ownThumb.hidden = !src; ownThumb.replaceChildren(...(src ? [h('img', { src, alt: '' })] : []));
+      await ownPal.paint();
+      if (src && !own.picked) { const lp = await logoPal(src); if (lp && ownSrc() === src) fillColors(lp, true); }
+    };
+    logoIn.addEventListener('change', () => {
+      const f = logoIn.files[0]; if (!f) { own.logo = null; logoChanged(); return; }
+      const r = new FileReader(); r.onload = async () => { own.logo = await PM.sources.trim(r.result); logoChanged(); }; r.readAsDataURL(f);
+    });
+    logoUrl.addEventListener('change', async () => {
+      const u = logoUrl.value.trim();
+      if (!u || own.logo) { logoChanged(); return; }
+      try { toast('Loading logo…'); own.linkSrc = await PM.sources.imageData(u); own.linkUrl = u; } catch (e) { own.linkSrc = null; own.linkUrl = ''; toast('Could not load that logo link: ' + e.message, 3500); }
+      logoChanged();
+    });
     p.append(h('div', { class: 'card' }, h('h3', {}, 'Or use your own team'),
       h('div', { class: 'sec-body', style: 'padding:0' },
         row('Line 1', l1), row('Line 2', l2),
-        row('Colors', h('div', { class: 'col' }, colorIn('p'), colorIn('s'), h('label', { class: 'chk' }, tChk, '3rd'), colorIn('t'))),
-        row('Logo', logoIn),
+        row('Colors', h('div', { class: 'col' }, cP, cS, h('label', { class: 'chk' }, tChk, '3rd'), cT)),
+        row('Logo', h('div', { class: 'img-slot' }, ownThumb, logoIn)),
         row('Or logo link', logoUrl),
+        row('', ownPal.box),
         h('button', {
           class: 'primary', onclick: async () => {
             const d = isB() ? PM.auto.bannerBase(st.autoTplB, st.d.bnr.shape) : PM.setTemplate(PM.defaultDesign(), st.autoTpl === 'match' ? st.d.template : st.autoTpl); if (own.logo) d.mark.src = own.logo;
-            if (!own.logo && logoUrl.value.trim()) { try { d.mark.src = await PM.sources.imageData(logoUrl.value.trim()); } catch (e) { toast('Could not load that logo link: ' + e.message, 3500); } }
+            if (!own.logo && logoUrl.value.trim()) { try { d.mark.src = ownSrc() || await PM.sources.imageData(logoUrl.value.trim()); } catch (e) { toast('Could not load that logo link: ' + e.message, 3500); } }
             d.stamps.items.forEach((s) => { s.show = false; });
             const team = { name: [l1.value, l2.value].filter(Boolean).join(' ') || 'Custom', location: l1.value, nickname: l2.value, primary: own.p, secondary: own.s, tertiary: tChk.checked ? own.t : null };
             replaceDesign(await PM.auto.fromTeam(team, d, { stamps: false, keepLogo: true, banner: bannerOpts() }));

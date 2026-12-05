@@ -25,7 +25,9 @@ window.PM = window.PM || {};
   // Pull the main colors out of a logo (data URL) — used to find a 3rd color
   // or fix a weak secondary when a database only gives primary/alternate.
   // minShare: skip colors covering less than this share of the logo (edge blends between two inks)
-  C.extract = (dataUrl, n = 4, minShare = 0) => new Promise((resolve) => {
+  C.extract = (dataUrl, n = 4, minShare = 0) => C.extractShares(dataUrl, n, minShare).then((l) => l.map((x) => x.c));
+  // The same, with each color's share of the logo: [{ c, share }]; sep: how far apart the colors must be
+  C.extractShares = (dataUrl, n = 4, minShare = 0, sep = 60) => new Promise((resolve) => {
     if (!dataUrl) return resolve([]);
     const img = new Image();
     img.onload = () => {
@@ -41,10 +43,10 @@ window.PM = window.PM || {};
       }
       const total = Object.values(buckets).reduce((t, b) => t + b.n, 0);
       const list = Object.values(buckets).filter((b) => b.n >= total * minShare).sort((a, b) => b.n - a.n)
-        .map((b) => C.hex(b.r / b.n, b.g / b.n, b.b / b.n));
+        .map((b) => ({ c: C.hex(b.r / b.n, b.g / b.n, b.b / b.n), share: total ? b.n / total : 0 }));
       const out = [];
-      for (const c of list) {
-        if (out.every((o) => C.dist(o, c) > 60)) out.push(c);
+      for (const x of list) {
+        if (out.every((o) => C.dist(o.c, x.c) > sep)) out.push(x);
         if (out.length >= n) break;
       }
       resolve(out);
@@ -52,6 +54,36 @@ window.PM = window.PM || {};
     img.onerror = () => resolve([]);
     img.src = dataUrl;
   });
+
+  // c sits on the line between colors a and b (an anti-aliased edge where two inks meet)
+  const onMix = (c, a, b) => {
+    const [x, y, z] = [C.rgb(c), C.rgb(a), C.rgb(b)], v = z.map((k, i) => k - y[i]);
+    const vv = v.reduce((t, k) => t + k * k, 0); if (!vv) return false;
+    const t = x.reduce((u, k, i) => u + (k - y[i]) * v[i], 0) / vv;
+    if (t < 0.1 || t > 0.9) return false;
+    return Math.hypot(...x.map((k, i) => k - (y[i] + t * v[i]))) < 30;
+  };
+  const neutral = (c) => { const v = C.rgb(c); return Math.max(...v) - Math.min(...v) < 32; };
+  // A team palette from a logo: its main colors by how much of the logo each covers, near-white last
+  // (usually a background or an outline). -> { primary, secondary, tertiary, colors } or null
+  C.logoPalette = async (src) => {
+    const cands = await C.extractShares(src, 14, 0.004, 30), kept = [];
+    for (const x of cands) {
+      // a small patch that is two of the logo's colors blended where they meet isn't a team color
+      // (but a gray covering a real part of a black-and-white logo is: think silver)
+      const ends = cands.filter((o) => o !== x && o.share >= 0.01);
+      const silver = (a, b) => x.share >= 0.03 && neutral(x.c) && neutral(a.c) && neutral(b.c);
+      const blend = x.share < 0.05 && ends.some((a, i) => ends.slice(i + 1).some((b) => onMix(x.c, a.c, b.c) && !silver(a, b)));
+      if (blend || kept.some((k) => C.dist(k.c, x.c) <= 60)) continue;
+      kept.push(x);
+      if (kept.length >= 6) break;
+    }
+    const cs = kept.map((x) => x.c);
+    if (!cs.length) return null;
+    const light = (c) => C.lum(c) > 0.8;
+    const order = cs.filter((c) => !light(c)).concat(cs.filter(light));
+    return { primary: order[0], secondary: order[1] || null, tertiary: order[2] || null, colors: order };
+  };
 
   // Make sure secondary/tertiary actually show up on the cream felt.
   C.fixPalette = (pal, logoColors = []) => {
