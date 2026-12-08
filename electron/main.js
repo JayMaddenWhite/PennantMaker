@@ -16,8 +16,13 @@ async function createWindow() {
   win.webContents.session.on('will-download', (_e, item) => {
     item.setSaveDialogOptions({ defaultPath: path.join(app.getPath('downloads'), item.getFilename()) });
   });
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  win.loadURL(`http://127.0.0.1:${port}/`);
+  // Links open in the normal browser, but only web and email links: never file:// or other programs.
+  const openOutside = (url) => { if (/^(https?:|mailto:)/i.test(url)) shell.openExternal(url); };
+  win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' }; });
+  // The app window only ever shows the app itself; any other page goes to the browser instead.
+  const home = `http://127.0.0.1:${port}/`;
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(home)) { e.preventDefault(); openOutside(url); } });
+  win.loadURL(home);
   win.on('closed', () => server.close());
 }
 

@@ -29,17 +29,22 @@ const DATA_HOSTS = new Set([
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_REDIRECTS = 4;
 const RATE = { windowMs: 60_000, max: Number(process.env.PROXY_RATE_PER_MIN) || 240 };
+// Caps for the whole server, whoever is asking: protects memory and the lookup services' goodwill
+// even if someone fakes many different visitors.
+const GLOBAL = { perMin: Number(process.env.PROXY_GLOBAL_PER_MIN) || 6000, inflight: Number(process.env.PROXY_MAX_INFLIGHT) || 32, maxVisitors: 20000 };
 
 // ---------- safety helpers ----------
+// Addresses the proxy must never reach. Node's BlockList also matches IPv4 written in IPv6 form
+// (::ffff:127.0.0.1), and the IPv6 ranges below cover the other ways of tunnelling to an IPv4 address.
+const BLOCKED = new net.BlockList();
+for (const [a, p] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 3]]) BLOCKED.addSubnet(a, p, 'ipv4');
+for (const [a, p] of [['::', 96], ['::1', 128], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 32], ['2001:db8::', 32],
+  ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) BLOCKED.addSubnet(a, p, 'ipv6');
 function isPrivateIp(ip) {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split('.').map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const v = ip.toLowerCase();
-  if (v.startsWith('::ffff:')) return isPrivateIp(v.slice(7));
-  return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80');
+  const fam = net.isIP(ip);
+  return !fam || BLOCKED.check(ip, fam === 4 ? 'ipv4' : 'ipv6');
 }
 async function assertPublic(u) {
   if (!/^https?:$/.test(u.protocol)) throw Object.assign(new Error('only http(s) links'), { code: 400 });
@@ -48,13 +53,26 @@ async function assertPublic(u) {
   const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
   if (!addrs.length || addrs.some((a) => isPrivateIp(a.address))) throw Object.assign(new Error('address not allowed'), { code: 403 });
 }
+// Who is asking. pennantmaker.com sits behind Cloudflare, which sets CF-Connecting-IP to the real visitor.
+// Otherwise use the last X-Forwarded-For entry: the one our own host added, not one the visitor typed.
+function clientIp(req) {
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (net.isIP(cf)) return cf;
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return xff[xff.length - 1] || req.socket.remoteAddress || '?';
+}
 const hits = new Map();
+const totals = { start: 0, n: 0, inflight: 0 };
 function rateLimited(req) {
-  const ip = (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '?';
-  const now = Date.now(), h = hits.get(ip) || { start: now, n: 0 };
+  const now = Date.now();
+  if (now - totals.start > RATE.windowMs) { totals.start = now; totals.n = 0; }
+  if (++totals.n > GLOBAL.perMin) return true;
+  const ip = clientIp(req);
+  if (hits.size > 5000) for (const [k, v] of hits) if (now - v.start > RATE.windowMs) hits.delete(k);
+  if (!hits.has(ip) && hits.size >= GLOBAL.maxVisitors) return true; // flood of made-up visitors: don't grow memory
+  const h = hits.get(ip) || { start: now, n: 0 };
   if (now - h.start > RATE.windowMs) { h.start = now; h.n = 0; }
   h.n++; hits.set(ip, h);
-  if (hits.size > 5000) for (const [k, v] of hits) if (now - v.start > RATE.windowMs) hits.delete(k);
   return h.n > RATE.max;
 }
 
@@ -64,8 +82,10 @@ async function proxy(req, res, target) {
   const site = req.headers['sec-fetch-site'];
   if (site && site !== 'same-origin' && site !== 'none') return fail(403, 'proxy is only for this app');
   if (rateLimited(req)) return fail(429, 'too many requests, slow down');
+  if (totals.inflight >= GLOBAL.inflight) return fail(503, 'busy, try again in a moment');
   let u;
   try { u = new URL(target); } catch { return fail(400, 'bad url'); }
+  totals.inflight++;
   try {
     // follow redirects by hand so every hop is checked
     let r;
@@ -84,16 +104,33 @@ async function proxy(req, res, target) {
     if (len > MAX_BYTES) return fail(413, 'file too large');
     const chunks = []; let size = 0;
     for await (const c of r.body) { size += c.length; if (size > MAX_BYTES) return fail(413, 'file too large'); chunks.push(c); }
-    res.writeHead(r.status, { 'Content-Type': type, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff' });
+    res.writeHead(r.status, {
+      'Content-Type': type, 'Cache-Control': 'private, max-age=600', 'X-Content-Type-Options': 'nosniff',
+      // Fetched files come from other sites. If someone opens one directly (an SVG with a script in it, say),
+      // the browser treats it as a locked-down sandbox, not as a page of pennantmaker.com.
+      'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    });
     res.end(Buffer.concat(chunks));
   } catch (e) {
-    fail(e.code && Number.isInteger(e.code) ? e.code : 502, 'fetch failed: ' + e.message);
+    if (!res.headersSent) fail(e.code && Number.isInteger(e.code) ? e.code : 502, 'fetch failed: ' + e.message);
+  } finally {
+    totals.inflight--;
   }
 }
 
+// One bad request must never take the whole site down: anything unexpected becomes a 500 for that request only.
+function guarded(handler) {
+  const oops = (res, e) => { console.error(e); if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end(); };
+  return (req, res) => {
+    try { const p = handler(req, res); if (p && p.catch) p.catch((e) => oops(res, e)); } catch (e) { oops(res, e); }
+  };
+}
+
 function start(port = 5178, host = '127.0.0.1') {
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, 'http://x');
+  const server = http.createServer(guarded((req, res) => {
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, { 'Content-Type': 'text/plain' }); return res.end('bad request'); }
     if (url.pathname === '/proxy') return proxy(req, res, url.searchParams.get('url') || '');
     if (url.pathname === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok'); }
     let p;
@@ -110,11 +147,13 @@ function start(port = 5178, host = '127.0.0.1') {
         'Content-Type': TYPES[ext] || 'application/octet-stream',
         'Cache-Control': ['.html', '.js', '.css', '.webmanifest'].includes(ext) ? 'no-cache' : 'public, max-age=3600', // code always fresh after a deploy
         'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
+        // other sites may not show the app inside a frame (stops click-tricking people into buttons)
+        ...(ext === '.html' ? { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'" } : {}),
         ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}),
       });
       res.end(data);
     });
-  });
+  }));
   return new Promise((resolve) => server.listen(port, host, () => resolve(server)));
 }
 
