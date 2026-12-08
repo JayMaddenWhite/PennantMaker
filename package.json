@@ -1,7 +1,7 @@
 {
   "name": "pennant-maker",
   "version": "0.1.0",
-  "description": "Design team pennants: automatic, guided or manual, with flat, felt and 8-bit output and a bulk maker.",
+  "description": "Design team pennants, championship banners, posters and trading cards: automatic, guided, manual or bulk, with flat and felt looks and print-ready exports.",
   "main": "electron/main.js",
   "scripts": {
     "start": "node server.js",

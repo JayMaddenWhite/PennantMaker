@@ -7,6 +7,9 @@ the felt, the two-tone spine and its stitching, the ties, the 4 stripes (mirrore
 by default, staggered A B / A B optional), up to 2 league/conference stamps, the primary
 mark, two wordmark lines, extra text and a maker's mark.
 
+The **Pennant | Banner | Poster | Card** switch at the top also makes championship banners, posters and trading cards
+(sections below).
+
 ## Run it
 
 - **Desktop:** `dist/Pennant Maker 0.1.0.exe` (portable, no install). For development: `npm run desktop`.
@@ -23,20 +26,37 @@ Both need internet access for fonts and logo lookups.
 
 ## Fonts
 
-233 font styles from 161 Google Fonts families, grouped in the picker (Condensed & gothic, Sans, Block & athletic,
+237 font styles from 161 Google Fonts families, grouped in the picker (Condensed & gothic, Sans, Block & athletic,
 Serif & slab, Script, Retro & pixel) with a filter box. Includes all League Gothic widths (Regular, Semi-Condensed,
 Condensed, each with italic) and the full Inter Tight range (Regular to Black, with italics). The catalog lives in
 `app/js/fontlist.js`; fonts are embedded into SVG/PNG exports automatically.
 
 ## High school logos
 
-High schools aren't in the team databases. The team search and the logo **Find** panel link to MaxPreps
-(national directory of US high school teams): find the school, copy the logo's image address and paste it into
-**Link** (or the "logo link" field when using your own team).
+Team search covers every US high school (see **High school directory** below). When a school has no logo on file,
+the logo **Find** panel links out to MaxPreps: find the school, copy the logo's image address and paste it into
+**Link** (or the "logo link" field when using your own team). The app itself never pulls data from MaxPreps.
+
+## Searching
+
+Two checkboxes beside the team search: **Sports** (on) and **Non-sports** (off), either or both. Non-sports finds
+companies, nonprofits, media, restaurants and malls on Wikidata, with their free Commons logo and colors. Those
+results are marked personal use only.
+
+## Editing tools
+
+- **Color locks:** a lock beside each team color keeps it through team picks, logo eras, backgrounds, products and Bulk.
+- **Knockout outlines:** logos, stamps and wordmark images get a thin felt outline only where one of their colors
+  is close to a stripe color.
+- **Free Transform:** the Transform button, T, or Ctrl+T (desktop app) shows corner handles to scale a part and side
+  handles to stretch logos and wordmark images. On a touch screen, pinch a selected part to resize it.
 
 ## Outputs
 
-Flat vector (SVG, fonts embedded), flat PNG, felt mockup PNG (beige wall or transparent), bead / cross-stitch chart. The preview has two styles, Flat and Felt; Effects (Aged for now) layer over either and ride along in image exports.
+Flat vector (SVG, fonts embedded), flat PNG, felt mockup PNG (beige wall or transparent), bead / cross-stitch chart,
+and for making a real one: print-ready PDF (true size, bleed, cut line), a tiled home-print PDF and Cricut /
+Silhouette felt cut files. The preview has two styles, Flat and Felt; Effects (Aged for now) layer over either and
+ride along in image exports.
 
 ## Championship banners
 
