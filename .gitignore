@@ -4,3 +4,6 @@ build/icons/icon-work/
 build/icons/preview/
 *.log
 .DS_Store
+
+# superstack local state (per machine)
+.superstack/
