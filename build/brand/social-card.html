@@ -10,26 +10,37 @@
     font-family:Oswald,sans-serif;color:#f3e6c8}
   .rivets{position:absolute;inset:0;background:
       radial-gradient(circle,rgba(255,255,255,.10) 2px,transparent 2.5px) 79px 26px/160px 588px}
-  .yellow{position:absolute;left:0;right:0;top:582px;height:10px;background:#f2c230}
-  .left{position:absolute;left:58px;top:52px;width:600px}
-  .left img{width:540px;display:block}
-  .tag{margin:16px 0 0 24px;font-weight:500;font-size:27px;letter-spacing:.06em;line-height:1.25}
-  .plates{display:flex;gap:12px;margin:24px 0 0 24px}
+  .yellow{position:absolute;left:0;right:0;top:484px;height:8px;background:#f2c230}
+  .left{position:absolute;left:58px;top:26px;width:600px}
+  .left img{width:470px;display:block}
+  .tag{margin:8px 0 0 22px;font-weight:500;font-size:27px;letter-spacing:.06em;line-height:1.25}
+  .plates{display:flex;gap:12px;margin:16px 0 0 22px}
   .plate{background:#f3efe1;color:#163a26;font-weight:700;font-size:21px;letter-spacing:.08em;
     padding:7px 14px 6px;border-radius:4px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
   .plate b{color:#7a2433}
-  .flag{position:absolute;left:650px;top:110px;transform:scale(.93);transform-origin:0 0;filter:drop-shadow(0 18px 22px rgba(0,0,0,.45))}
+  .flag{position:absolute;left:660px;top:64px;transform:scale(.88);transform-origin:0 0;filter:drop-shadow(0 18px 22px rgba(0,0,0,.45))}
+
+  .band{position:absolute;left:0;right:0;top:492px;bottom:0;padding-top:14px;background:rgba(10,30,19,.55);
+    display:flex;align-items:center;justify-content:center;gap:0}
+  .grp{display:flex;gap:26px;align-items:flex-end}
+  .ic{display:flex;flex-direction:column;align-items:center;gap:7px;width:70px}
+  .ic svg{width:50px;height:50px;fill:none;stroke:#f3e6c8;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+  .ic span{font-weight:600;font-size:13px;letter-spacing:.14em}
+  .soon .ic{opacity:.5}
+  .div{width:2px;height:92px;background:#f2c230;margin:0 30px;position:relative}
+  .lbl{position:absolute;top:503px;font-weight:600;font-size:12px;letter-spacing:.24em;color:#f2c230}
 </style></head><body>
 <div class="card">
   <div class="rivets"></div>
   <div class="yellow"></div>
+  <div class="band"><div class="grp"><div class="ic"><svg viewBox="0 0 48 48"><path d="M10 6v38"/><path d="M11 9 L42 20 L11 31 Z"/><path d="M11 17 L30 20"/></svg><span>PENNANTS</span></div><div class="ic"><svg viewBox="0 0 48 48"><path d="M8 7h32"/><path d="M12 7v34l12-7 12 7V7"/><path d="M18 18h12M18 24h12"/></svg><span>BANNERS</span></div><div class="ic"><svg viewBox="0 0 48 48"><rect x="11" y="6" width="26" height="36" rx="1.5"/><circle cx="24" cy="18" r="5"/><path d="M16 30h16M18 35h12"/></svg><span>POSTERS</span></div><div class="ic"><svg viewBox="0 0 48 48"><rect x="12" y="5" width="24" height="38" rx="3"/><rect x="16" y="9" width="16" height="18" rx="1"/><path d="M16 33h16M19 38h10"/></svg><span>CARDS</span></div></div><div class="div"></div><div class="grp soon"><div class="ic"><svg viewBox="0 0 48 48"><path d="M7 31c0-12 8-19 18-19s15 8 15 19z"/><path d="M40 31h5c0 3-3 4-7 4H7"/><path d="M25 12v19M23 10h4"/></svg><span>CAPS</span></div><div class="ic"><svg viewBox="0 0 48 48"><path d="M17 7l-10 6 4 9 5-2v21h16V20l5 2 4-9-10-6c-1 4-4 6-7 6s-6-2-7-6z"/><path d="M20 26h8"/></svg><span>UNIFORMS</span></div><div class="ic"><svg viewBox="0 0 48 48"><path d="M15 7h18v9a9 9 0 0 1-18 0z"/><path d="M15 10H9c0 6 3 8 6 8M33 10h6c0 6-3 8-6 8"/><path d="M24 25v8M17 41h14l-2-8H19z"/></svg><span>TROPHIES</span></div><div class="ic"><svg viewBox="0 0 48 48"><path d="M3 19h10M3 29h10M35 19h10M35 29h10"/><rect x="13" y="14" width="22" height="20" rx="4"/><circle cx="24" cy="24" r="5"/></svg><span>BELTS</span></div><div class="ic"><svg viewBox="0 0 48 48"><circle cx="24" cy="30" r="12"/><path d="M17 12h14l4 5-11 8-11-8z"/><path d="M13 17h22"/></svg><span>RINGS</span></div><div class="ic"><svg viewBox="0 0 48 48"><path d="M24 5l15 5v11c0 11-7 17-15 22-8-5-15-11-15-22V10z"/><path d="M24 15l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/></svg><span>LOGOS</span></div><div class="ic"><svg viewBox="0 0 48 48"><path d="M30 40H14C8 37 5 31 5 24 5 14 13 7 23 7c10 0 17 7 17 16v5"/><path d="M40 28h5M33 22h12v12H31"/><path d="M38 22v12"/><circle cx="17" cy="25" r="3"/></svg><span>HELMETS</span></div></div></div><div class="lbl" style="left:108px">NOW</div><div class="lbl" style="left:542px">COMING SOON</div>
   <div class="left">
     <img src="pennant-maker-wordmark-monster.svg" alt="">
-    <div class="tag">Team pennants &amp; championship banners</div>
+    <div class="tag">Pennants, banners, posters &amp; cards</div>
     <div class="plates">
       <div class="plate"><b>7</b> TEMPLATES</div>
       <div class="plate"><b>233</b> FONTS</div>
-      <div class="plate">SVG · PNG · FELT</div>
+      <div class="plate">SVG · PNG · PDF</div>
     </div>
   </div>
   <svg class="flag" width="600" height="400" viewBox="0 0 600 400">
