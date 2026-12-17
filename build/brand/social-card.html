@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Graduate&display=block" rel="stylesheet">
+<style>
+  html,body{margin:0;padding:0}
+  .card{position:relative;width:1280px;height:640px;overflow:hidden;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 158px, rgba(0,0,0,.22) 158px 160px),
+      linear-gradient(180deg,#22573a 0%,#1f4d33 55%,#163a26 100%);
+    font-family:Oswald,sans-serif;color:#f3e6c8}
+  .rivets{position:absolute;inset:0;background:
+      radial-gradient(circle,rgba(255,255,255,.10) 2px,transparent 2.5px) 79px 26px/160px 588px}
+  .yellow{position:absolute;left:0;right:0;top:582px;height:10px;background:#f2c230}
+  .left{position:absolute;left:58px;top:52px;width:600px}
+  .left img{width:540px;display:block}
+  .tag{margin:16px 0 0 24px;font-weight:500;font-size:27px;letter-spacing:.06em;line-height:1.25}
+  .plates{display:flex;gap:12px;margin:24px 0 0 24px}
+  .plate{background:#f3efe1;color:#163a26;font-weight:700;font-size:21px;letter-spacing:.08em;
+    padding:7px 14px 6px;border-radius:4px;box-shadow:0 2px 0 rgba(0,0,0,.35)}
+  .plate b{color:#7a2433}
+  .flag{position:absolute;left:650px;top:110px;transform:scale(.93);transform-origin:0 0;filter:drop-shadow(0 18px 22px rgba(0,0,0,.45))}
+</style></head><body>
+<div class="card">
+  <div class="rivets"></div>
+  <div class="yellow"></div>
+  <div class="left">
+    <img src="pennant-maker-wordmark-monster.svg" alt="">
+    <div class="tag">Team pennants &amp; championship banners</div>
+    <div class="plates">
+      <div class="plate"><b>7</b> TEMPLATES</div>
+      <div class="plate"><b>233</b> FONTS</div>
+      <div class="plate">SVG · PNG · FELT</div>
+    </div>
+  </div>
+  <svg class="flag" width="600" height="400" viewBox="0 0 600 400">
+    <defs>
+      <clipPath id="felt"><path d="M60,20 L590,190 L60,360 Z"/></clipPath>
+      <filter id="fuzz"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3"/>
+        <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .10 0"/>
+        <feComposite in2="SourceGraphic" operator="in"/></filter>
+    </defs>
+    <g transform="rotate(-6 300 190)">
+      <!-- ties -->
+      <g fill="#7a2433">
+        <path d="M30,62 l-30,-6 l7,12 l-9,10 l32,2z"/><path d="M30,296 l-30,0 l9,10 l-7,12 l28,-4z"/>
+      </g>
+      <!-- felt -->
+      <path d="M60,20 L590,190 L60,360 Z" fill="#f3e6c8"/>
+      <g clip-path="url(#felt)">
+        <path d="M40,60 L620,175 L620,195 L40,90Z" fill="#7a2433"/>
+        <path d="M40,98 L620,197 L620,207 L40,112Z" fill="#f2c230"/>
+        <path d="M40,268 L620,183 L620,193 L40,282Z" fill="#f2c230"/>
+        <path d="M40,290 L620,195 L620,215 L40,320Z" fill="#7a2433"/>
+        <rect x="0" y="0" width="600" height="400" filter="url(#fuzz)"/>
+      </g>
+      <!-- spine -->
+      <rect x="26" y="14" width="40" height="352" rx="3" fill="#7a2433"/>
+      <line x1="58" y1="22" x2="58" y2="358" stroke="#f3e6c8" stroke-width="2" stroke-dasharray="7 6" opacity=".8"/>
+      <!-- lettering -->
+      <text x="98" y="0" transform="translate(0,215)" font-family="Graduate" font-size="66" fill="#1f4d33" letter-spacing="2"
+        textLength="330" lengthAdjust="spacingAndGlyphs">HOME TEAM</text>
+    </g>
+  </svg>
+</div>
+</body></html>
