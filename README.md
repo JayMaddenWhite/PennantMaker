@@ -1,6 +1,17 @@
 # Pennant Maker
 
-Design team pennants on seven background templates: **Vintage Baseball** (diagonal stripe pairs), **Edge Trim**, **Split Two-Tone**, **College Bands**, **Gridiron**,
+![Pennant Maker: a loop of pennants made with the app](build/brand/social-card.gif)
+
+Design team **pennants**, **championship banners**, **posters** and **trading cards**, then export them as
+felt mockups, flat SVG/PNG, print PDFs, cut files or bead charts, one at a time or in bulk from a CSV.
+Try it at **[pennantmaker.com](https://pennantmaker.com)**.
+
+**Coming soon**, once output quality meets the bar: caps, uniforms, trophies, championship belts, rings,
+logos and football helmets (retro styles included), each fully customizable and exportable.
+
+## Pennants
+
+Pennants come in seven background templates: **Vintage Baseball** (diagonal stripe pairs), **Edge Trim**, **Split Two-Tone**, **College Bands**, **Gridiron**,
 **Vintage Hoops** (80s NBA corner wedges + accent stripes) and **Vintage Hockey** (80s NHL inset
 wedges, center stripe and logo medallion). Every part can be edited on its own:
 the felt, the two-tone spine and its stitching, the ties, the 4 stripes (mirrored A B / B A
